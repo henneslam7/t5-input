@@ -1,0 +1,5 @@
+*.exe
+t5-data/
+release/
+*.zip
+*.log

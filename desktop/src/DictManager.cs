@@ -1099,12 +1099,28 @@ namespace T5InputDesktop
                 catch
                 {
                     loaded = new List<DictEntry>();
+                    KeepUnreadableCopy(UserDictPath);
                 }
             }
 
             lock (_lock)
             {
                 _userDict = loaded;
+            }
+        }
+
+        // The next save replaces the file, so set the broken one aside first.
+        private static void KeepUnreadableCopy(string path)
+        {
+            try
+            {
+                File.Copy(path, path + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".bad", true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
             }
         }
 
@@ -1272,7 +1288,16 @@ namespace T5InputDesktop
         {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
 
-            using (HttpClient client = new HttpClient())
+            // Company proxies often want the Windows sign-in.
+            HttpClientHandler handler = new HttpClientHandler();
+            IWebProxy proxy = WebRequest.DefaultWebProxy;
+            if (proxy != null)
+            {
+                proxy.Credentials = CredentialCache.DefaultCredentials;
+                handler.Proxy = proxy;
+            }
+
+            using (HttpClient client = new HttpClient(handler))
             {
                 client.Timeout = TimeSpan.FromSeconds(120);
                 client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "T5InputDesktop/1.1");

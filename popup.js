@@ -568,8 +568,28 @@
     textarea.focus();
   }
 
+  // ---------- Other windows ----------
+  // The floating window and the toolbar popup can be open together. Take in the
+  // other one's changes, so that saving here never wipes them.
+  function handleStorageChange(changes, area) {
+    if (area !== 'local') return;
+    if (changes[SETTINGS_KEY]) {
+      settings = Object.assign({}, DEFAULT_SETTINGS, changes[SETTINGS_KEY].newValue);
+      applySettings();
+    }
+    if (changes[LEARNED_KEY]) learned = changes[LEARNED_KEY].newValue || { c: {}, p: {} };
+    if (changes[USER_DICT_KEY]) {
+      userDict = changes[USER_DICT_KEY].newValue || [];
+      rebuildFullDictionary();
+    }
+    if (changes[T5Dict.STORAGE_KEYS.META]) loadDictionaryIntoMemory();
+  }
+
   // ---------- Wiring ----------
   function wireEvents() {
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    // A Shift held for a mouse click is selecting text, not switching mode.
+    document.addEventListener('mousedown', () => { shiftTapped = false; }, true);
     document.body.addEventListener('keydown', handleKeyDown);
     document.body.addEventListener('keyup', handleKeyUp);
     // Typing, pasting or clicking elsewhere means the suggestions are stale.

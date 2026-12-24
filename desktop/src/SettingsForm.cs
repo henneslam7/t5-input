@@ -35,6 +35,8 @@ namespace T5InputDesktop
         private Label _emptyHint;
         private Button _removeBtn;
         private PictureBox _preview;
+        private CheckBox _keyGuideCheck;
+        private CheckBox _punctCheck;
         private InputEngine _previewEngine;
         private CandidateRenderer _previewRenderer;
 
@@ -189,7 +191,7 @@ namespace T5InputDesktop
 
             AddCheck(page, 290, "候選字下面顯示下一筆", _dict.Settings.ShowNextStroke,
                 delegate(bool on) { _dict.Settings.ShowNextStroke = on; });
-            AddCheck(page, 320, "顯示按鍵提示", _dict.Settings.ShowKeyGuide,
+            _keyGuideCheck = AddCheck(page, 320, "顯示按鍵提示", _dict.Settings.ShowKeyGuide,
                 delegate(bool on) { _dict.Settings.ShowKeyGuide = on; });
         }
 
@@ -199,7 +201,7 @@ namespace T5InputDesktop
                 delegate(bool on) { _dict.Settings.RelatedNumberKeys = on; });
             MakeLabel(page, "關聯詞出現嗰陣想打數字，先撳 Esc。", Pad + 20, 32, "muted");
 
-            AddCheck(page, 66, "全形標點符號", _dict.Settings.FullWidthPunctuation,
+            _punctCheck = AddCheck(page, 66, "全形標點符號", _dict.Settings.FullWidthPunctuation,
                 delegate(bool on) { _dict.Settings.FullWidthPunctuation = on; });
 
             AddCheck(page, 100, "記住我揀過嘅字", _dict.Settings.Learning,
@@ -336,7 +338,14 @@ namespace T5InputDesktop
             };
         }
 
-        private void AddCheck(Control parent, int y, string text, bool value, Action<bool> apply)
+        // Called when the tray menu changes an option that is also shown here.
+        public void SyncChecks()
+        {
+            _keyGuideCheck.Checked = _dict.Settings.ShowKeyGuide;
+            _punctCheck.Checked = _dict.Settings.FullWidthPunctuation;
+        }
+
+        private CheckBox AddCheck(Control parent, int y, string text, bool value, Action<bool> apply)
         {
             CheckBox box = new CheckBox();
             box.Text = text;
@@ -349,6 +358,7 @@ namespace T5InputDesktop
                 ApplySettings();
             };
             parent.Controls.Add(box);
+            return box;
         }
 
         private void ShowPage(int index)

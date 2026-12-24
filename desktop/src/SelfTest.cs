@@ -386,6 +386,23 @@ namespace T5InputDesktop
             Press(engine, 0x55, 0x55, 0x20); // 二
             Press(engine, NativeMethods.VK_BACK);
             Assert(!dm.Learned.CharCounts().ContainsKey("二"), "Backspace undoes the last learned pick", ref passed, ref failed, log);
+
+            // A broken custom word file is set aside, not silently replaced
+            string broken = Path.Combine(dir, "broken");
+            DictManager other = new DictManager(broken);
+            File.WriteAllText(Path.Combine(broken, "user_dict.json"), "[{ oops");
+            other.LoadUserDict();
+            Assert(Directory.GetFiles(broken, "user_dict.json.*.bad").Length == 1, "An unreadable custom word file is kept aside", ref passed, ref failed, log);
+
+            // Reaching the pair limit keeps the pairs you use
+            LearnStore full = new LearnStore(Path.Combine(dir, "full.tsv"));
+            full.Record("甲", "乙");
+            full.Record("甲", "乙");
+            for (int i = 0; i < 8100; i++)
+            {
+                full.Record("丙", ((char)(0x4E00 + i)).ToString());
+            }
+            Assert(full.NextChars("甲", 3).Count == 1, "Pairs you repeat survive the pair limit", ref passed, ref failed, log);
         }
 
         private static void Assert(bool condition, string name, ref int passed, ref int failed, StringBuilder log)

@@ -71,6 +71,7 @@ namespace T5InputDesktop
                 _miKeyGuide.Checked = _dict.Settings.ShowKeyGuide;
                 _dict.SaveSettings();
                 _candidateForm.SyncWithEngine();
+                SyncSettingsChecks();
             };
             menu.Items.Add(_miKeyGuide);
 
@@ -81,6 +82,7 @@ namespace T5InputDesktop
                 _dict.Settings.FullWidthPunctuation = !_dict.Settings.FullWidthPunctuation;
                 _miFullWidthPunct.Checked = _dict.Settings.FullWidthPunctuation;
                 _dict.SaveSettings();
+                SyncSettingsChecks();
                 _toastForm.ShowToast(_dict.Settings.FullWidthPunctuation ? "全形標點：開" : "全形標點：關",
                     _dict.Settings.FullWidthPunctuation ? ToastKind.Active : ToastKind.Neutral, 950);
             };
@@ -361,6 +363,14 @@ namespace T5InputDesktop
             _miMode.Enabled = enabled;
             _miEnable.Checked = enabled;
             _miEnable.Text = enabled ? "啟用中 (Alt+Shift+T 暫停)" : "已暫停 (Alt+Shift+T 啟用)";
+        }
+
+        private void SyncSettingsChecks()
+        {
+            if (_settingsForm != null && !_settingsForm.IsDisposed)
+            {
+                _settingsForm.SyncChecks();
+            }
         }
 
         private void OpenSettings()

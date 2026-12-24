@@ -302,11 +302,20 @@ namespace T5InputDesktop
             return (GetKeyState(vk) & 1) != 0;
         }
 
+        // Goes up whenever a mouse press is seen. Asking clears Windows' "tapped"
+        // flag, so everyone who watches the mouse compares this number.
+        public static int MousePresses;
+
         // Down now, or tapped since the last time this was asked.
         public static bool WasPressed(int vk)
         {
             short state = GetAsyncKeyState(vk);
-            return (state & 0x8000) != 0 || (state & 0x0001) != 0;
+            bool pressed = (state & 0x8000) != 0 || (state & 0x0001) != 0;
+            if (pressed && (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON))
+            {
+                MousePresses++;
+            }
+            return pressed;
         }
 
         public static bool IsKeyDown(int vk)

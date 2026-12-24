@@ -58,10 +58,12 @@ namespace T5InputDesktop
                     next.TryGetValue(ch, out m);
                     if (m == 0 && _pairCount >= MaxPairs)
                     {
-                        _pairs.Clear();
-                        _pairCount = 0;
-                        next = new Dictionary<string, int>();
-                        _pairs[prev] = next;
+                        DropWeakestPairs();
+                        if (!_pairs.TryGetValue(prev, out next))
+                        {
+                            next = new Dictionary<string, int>();
+                            _pairs[prev] = next;
+                        }
                     }
                     if (m == 0)
                     {
@@ -236,6 +238,33 @@ namespace T5InputDesktop
                 {
                     _dirty = true;
                 }
+            }
+        }
+
+        // Forgets pairs typed only once; everything only if none are that weak.
+        private void DropWeakestPairs()
+        {
+            int before = _pairCount;
+            foreach (string prev in new List<string>(_pairs.Keys))
+            {
+                Dictionary<string, int> next = _pairs[prev];
+                foreach (string ch in new List<string>(next.Keys))
+                {
+                    if (next[ch] <= 1)
+                    {
+                        next.Remove(ch);
+                        _pairCount--;
+                    }
+                }
+                if (next.Count == 0)
+                {
+                    _pairs.Remove(prev);
+                }
+            }
+            if (_pairCount == before)
+            {
+                _pairs.Clear();
+                _pairCount = 0;
             }
         }
 

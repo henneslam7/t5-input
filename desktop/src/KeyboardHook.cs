@@ -12,7 +12,11 @@ namespace T5InputDesktop
         private readonly NativeMethods.LowLevelKeyboardProc _proc;
         private readonly HashSet<int> _suppressedVks = new HashSet<int>();
 
+        // Keys whose key-down reached the program, so their key-up must too.
+        private readonly HashSet<int> _passedVks = new HashSet<int>();
+
         private IntPtr _hookId = IntPtr.Zero;
+        private int _mousePressesAtShift = 0;
         private bool _shiftDown = false;
         private bool _shiftInterrupted = false;
         private bool _disposed = false;
@@ -46,6 +50,22 @@ namespace T5InputDesktop
                 _hookId = IntPtr.Zero;
             }
             _suppressedVks.Clear();
+            _passedVks.Clear();
+        }
+
+        private static bool MouseIsDown()
+        {
+            return NativeMethods.IsKeyDown(NativeMethods.VK_LBUTTON)
+                || NativeMethods.IsKeyDown(NativeMethods.VK_RBUTTON)
+                || NativeMethods.IsKeyDown(NativeMethods.VK_MBUTTON);
+        }
+
+        private static int CountMousePresses()
+        {
+            NativeMethods.WasPressed(NativeMethods.VK_LBUTTON);
+            NativeMethods.WasPressed(NativeMethods.VK_RBUTTON);
+            NativeMethods.WasPressed(NativeMethods.VK_MBUTTON);
+            return NativeMethods.MousePresses;
         }
 
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -66,9 +86,16 @@ namespace T5InputDesktop
 
                     int vk = (int)info.VkCode;
 
-                    if (isKeyUp && _suppressedVks.Remove(vk))
+                    if (isKeyUp)
                     {
-                        return new IntPtr(1);
+                        // A held key can be passed first and swallowed later, or
+                        // the other way round. Only swallow the key-up if the
+                        // program never saw the key go down.
+                        bool passed = _passedVks.Remove(vk);
+                        if (_suppressedVks.Remove(vk) && !passed)
+                        {
+                            return new IntPtr(1);
+                        }
                     }
 
                     bool ctrl = NativeMethods.IsKeyDown(NativeMethods.VK_CONTROL)
@@ -111,7 +138,8 @@ namespace T5InputDesktop
                                 if (!ctrl && !alt && !win)
                                 {
                                     _shiftDown = true;
-                                    _shiftInterrupted = false;
+                                    _shiftInterrupted = MouseIsDown();
+                                    _mousePressesAtShift = CountMousePresses();
                                 }
                                 else
                                 {
@@ -121,7 +149,9 @@ namespace T5InputDesktop
                         }
                         else if (isKeyUp)
                         {
-                            if (_shiftDown && !_shiftInterrupted && _engine.IsEnabled)
+                            // Shift+click selects text; it is not a tap.
+                            if (_shiftDown && !_shiftInterrupted && _engine.IsEnabled
+                                && CountMousePresses() == _mousePressesAtShift)
                             {
                                 _engine.ToggleChineseMode();
                             }
@@ -145,6 +175,7 @@ namespace T5InputDesktop
                             _suppressedVks.Add(vk);
                             return new IntPtr(1);
                         }
+                        _passedVks.Add(vk);
                     }
                 }
                 catch

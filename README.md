@@ -4,6 +4,8 @@
 
 *A free stroke-based input method for Cantonese and Traditional Chinese, with Jyutping hints and next-word suggestions. Available as a portable Windows app and a Chrome extension.*
 
+⬇️ **[下載 Windows 版（解壓縮即用）](https://github.com/henneslam7/t5-input/releases/latest/download/T5Input-Windows.zip)**
+
 ☕ **喜歡這個輸入法？[以 PayMe 或 AlipayHK 支持作者](#支持作者--support-the-author)**
 
 <img src="docs/windows-panel.png" alt="Windows 版候選視窗：打了兩筆後顯示候選字、粵拼及下一筆" width="403">
@@ -84,15 +86,17 @@ Windows 版使用 Numpad 時需開啟 `Num Lock`。
 
 ### 開始使用
 
-1. 在本頁按綠色的 **Code** → **Download ZIP**，然後解壓縮。
-2. 開啟 `desktop` 資料夾，右鍵按 `build.ps1` →「以 PowerShell 執行」（Windows 11 可能要先按「顯示更多選項」）。此步驟使用 Windows 內置的編譯器，不必另外安裝工具。
-3. 視窗關閉後，資料夾內會出現 `T5Input.exe`。雙擊執行。
-4. 右下角系統列會出現紅色「中」圖示。第一次執行需要上網下載字典。
+**[⬇️ 下載 T5Input-Windows.zip](https://github.com/henneslam7/t5-input/releases/latest/download/T5Input-Windows.zip)**
+
+1. 下載上面的 ZIP，然後解壓縮。
+2. 開啟 `T5Input-Portable` 資料夾，雙擊 `T5Input.exe`。
+3. 右下角系統列會出現紅色「中」圖示，即可打字。ZIP 內已附字典。
 
 注意：
 
+- 程式沒有數碼簽署，Windows 可能顯示 SmartScreen 警告。確認檔案下載自本專案後，可按「其他資訊」→「仍要執行」。
 - 程式使用鍵盤 hook 接收按鍵。在公司電腦使用前，請先向 IT 部門查詢。
-- 程式沒有數碼簽署。如使用由他人分享的 `T5Input.exe`，Windows 可能顯示 SmartScreen 警告。請只執行你信任來源的檔案。
+- 舊版本及檔案的 SHA-256 見 [Releases](https://github.com/henneslam7/t5-input/releases) 頁面。
 
 ### 系統列圖示
 
@@ -171,9 +175,6 @@ Windows 版會先接收按鍵。使用擴充功能前，請按 `Alt` + `Shift` +
 **Windows 版無法在某些視窗打字**
 如該視窗以系統管理員身分執行，`T5Input.exe` 亦需以系統管理員身分執行。
 
-**執行 `build.ps1` 後沒有出現 `T5Input.exe`**
-在 `desktop` 資料夾開啟 PowerShell，執行 `.\build.ps1`，查看錯誤訊息。
-
 **Chrome 顯示找不到資訊清單**
 選錯了資料夾。請選擇直接包含 `manifest.json` 的那一層。
 
@@ -202,6 +203,10 @@ Windows 版會先接收按鍵。使用擴充功能前，請按 `Alt` + `Shift` +
 | `desktop/` | Windows 版（C#，WinForms） |
 | 最外層資料夾 | Chrome 擴充功能（Manifest V3，不需 build） |
 | `docs/` | 本頁使用的圖片 |
+
+**發佈新版本：** 修改 `desktop/VERSION` 後推送到 `main`。GitHub Actions 會在 Windows 上編譯、執行自我測試，通過後建立 Release。
+
+**自行編譯：** 右鍵按 `desktop/build.ps1` →「以 PowerShell 執行」，使用 Windows 內置的編譯器，不必另外安裝工具。如視窗關閉後沒有出現 `T5Input.exe`，在 PowerShell 執行以查看錯誤訊息。
 
 在 `desktop` 資料夾的 PowerShell 執行：
 

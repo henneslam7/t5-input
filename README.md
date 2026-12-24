@@ -4,7 +4,7 @@
 
 *A free Cantonese / Traditional Chinese stroke input method. Portable Windows app and Chrome extension.*
 
-☕ **喜歡這個輸入法？[以 PayMe 支持作者](#支持作者--support-the-author)**
+☕ **喜歡這個輸入法？[以 PayMe 或 AlipayHK 支持作者](#支持作者--support-the-author)**
 
 <img src="docs/screenshot.png" alt="T5 筆畫輸入法的候選字視窗，顯示粵拼及下一筆" width="360">
 
@@ -61,9 +61,15 @@
 
 ## 支持作者 / Support the author
 
-這個輸入法免費使用。如果它幫到你，歡迎以 **PayMe** 支持作者，金額隨意。
+這個輸入法免費使用。如果它幫到你，歡迎以 **PayMe** 或 **AlipayHK** 支持作者，金額隨意。
 
-This input method is free. If it helps you, you can support the author with **PayMe** (Hong Kong). Any amount is welcome.
+This input method is free. If it helps you, you can support the author with **PayMe** or **AlipayHK** (Hong Kong). Any amount is welcome.
 
-<!-- PayMe QR code goes here -->
-PayMe QR code 即將加上。
+- PayMe：<https://qr.payme.hsbc.com.hk/1/Mbm3kaUcJrX5ZskEPLkD19>
+- AlipayHK：<https://render.alipay.com/p/yuyan/180020010001270667/landing/income.html?qrcode=https://qr.alipay.hk/281004010499h87n7QoFn7O9c330nTwv4qml>
+
+用手機按以上連結，或掃描 QR code：
+
+| PayMe | AlipayHK |
+| :---: | :---: |
+| <img src="docs/payme-qr.png" alt="PayMe QR code，用作支持 T5 筆畫輸入法作者" width="260"> | <img src="docs/alipayhk-qr.png" alt="AlipayHK QR code，用作支持 T5 筆畫輸入法作者" width="260"> |

@@ -1,0 +1,90 @@
+# Builds the Windows app on every change under desktop/.
+# A push to main also publishes a Release, once for each value of desktop/VERSION.
+name: Windows release
+
+on:
+  push:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/windows-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: .\build.ps1
+
+      - name: Self-test
+        run: |
+          $p = Start-Process .\T5Input.exe -ArgumentList '--self-test','test.log' -Wait -PassThru
+          Get-Content test.log -Encoding UTF8
+          if ($p.ExitCode -ne 0) { throw "Self-test failed" }
+
+      - name: Download the dictionary
+        run: |
+          $p = Start-Process .\T5Input.exe -ArgumentList '--download-dict','download.log' -Wait -PassThru
+          Get-Content download.log -Encoding UTF8
+          if ($p.ExitCode -ne 0) { throw "Dictionary download failed" }
+
+      - name: Package
+        run: |
+          .\package.ps1
+          Copy-Item (Get-ChildItem release\*.zip).FullName release\T5Input-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: T5Input-Windows
+          path: desktop/release/T5Input-Windows.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: T5Input-Windows
+
+      - name: Publish the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(tr -d '[:space:]' < desktop/VERSION)"
+          if gh release view "$version" > /dev/null 2>&1; then
+            echo "Release $version already exists. Change desktop/VERSION to publish a new one."
+            exit 0
+          fi
+          hash=$(sha256sum T5Input-Windows.zip | cut -d' ' -f1)
+          cat > notes.md <<NOTES
+          ## 使用方法
+
+          1. 下載下方的 **T5Input-Windows.zip**。
+          2. 解壓縮。
+          3. 雙擊資料夾內的 \`T5Input.exe\`。右下角系統列會出現紅色「中」圖示。
+
+          適用於 64 位元的 Windows 10／11。ZIP 內已附字典。
+
+          程式沒有數碼簽署。如出現 SmartScreen 警告，確認檔案來自本頁後，可按「其他資訊」→「仍要執行」。
+
+          此檔案由 GitHub Actions 根據本專案的公開原始碼自動編譯（commit ${GITHUB_SHA}）。
+
+          SHA-256：\`${hash}\`
+          NOTES
+          gh release create "$version" T5Input-Windows.zip --target "$GITHUB_SHA" \
+            --title "T5 筆畫輸入法 $version（Windows）" --notes-file notes.md

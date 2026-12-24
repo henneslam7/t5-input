@@ -30,7 +30,21 @@ namespace T5InputDesktop
     {
         public string Word { get; set; }
         public int Freq { get; set; }
-        public string Source { get; set; } // "essay" or "canto"
+        // "mine" (learned from you), "canto" (spoken frequency),
+        // "dict" (Cantonese word list only) or "essay" (written Chinese).
+        public string Source { get; set; }
+        // The already-typed characters this word was matched on.
+        public string Lead { get; set; }
+
+        public string Rest
+        {
+            get
+            {
+                return string.IsNullOrEmpty(Lead)
+                    ? UnicodeHelper.GetAfterFirstCodePoint(Word)
+                    : Word.Substring(System.Math.Min(Lead.Length, Word.Length));
+            }
+        }
 
         public AssocEntry()
         {
@@ -56,6 +70,16 @@ namespace T5InputDesktop
         public int JyutpingMatched { get; set; }
         public int AssocLeadCount { get; set; }
         public string UpdatedAt { get; set; }
+        public int FormatVersion { get; set; }
+    }
+
+    public class DictSources
+    {
+        public string Stroke { get; set; }
+        public string Chars { get; set; }
+        public string Words { get; set; }
+        public string SpokenFreq { get; set; }
+        public string WrittenFreq { get; set; }
     }
 
     public class UserWordJson
@@ -73,12 +97,24 @@ namespace T5InputDesktop
         public int? PinnedX { get; set; }
         public int? PinnedY { get; set; }
         public bool UsePinnedPosition { get; set; }
+        public int UiSize { get; set; }   // 0 small, 1 medium, 2 large
+        public int Theme { get; set; }    // 0 follow Windows, 1 dark, 2 light
+        public bool ShowNextStroke { get; set; }
+        public bool Learning { get; set; }
+        public bool RelatedNumberKeys { get; set; }
+        public bool GuideSeen { get; set; }
 
         public AppSettings()
         {
             ShowKeyGuide = true;
             FullWidthPunctuation = true;
             UsePinnedPosition = false;
+            UiSize = 1;
+            Theme = 0;
+            ShowNextStroke = true;
+            Learning = true;
+            RelatedNumberKeys = true;
+            GuideSeen = false;
         }
     }
 
@@ -135,6 +171,48 @@ namespace T5InputDesktop
                 return s.Substring(0, 2);
             }
             return s.Substring(0, 1);
+        }
+
+        public static List<string> SplitCodePoints(string s)
+        {
+            List<string> result = new List<string>();
+            if (string.IsNullOrEmpty(s))
+            {
+                return result;
+            }
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+                {
+                    result.Add(s.Substring(i, 2));
+                    i++;
+                }
+                else
+                {
+                    result.Add(s.Substring(i, 1));
+                }
+            }
+            return result;
+        }
+
+        public static string GetFirstCodePoints(string s, int count)
+        {
+            List<string> all = SplitCodePoints(s);
+            if (all.Count > count)
+            {
+                all.RemoveRange(count, all.Count - count);
+            }
+            return string.Join(string.Empty, all.ToArray());
+        }
+
+        public static string GetLastCodePoints(string s, int count)
+        {
+            List<string> all = SplitCodePoints(s);
+            if (all.Count > count)
+            {
+                all.RemoveRange(0, all.Count - count);
+            }
+            return string.Join(string.Empty, all.ToArray());
         }
 
         public static string GetAfterFirstCodePoint(string s)

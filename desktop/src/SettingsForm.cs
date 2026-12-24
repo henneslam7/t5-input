@@ -25,15 +25,39 @@ namespace T5InputDesktop
         private Button _removeBtn;
         private Button _importBtn;
         private Button _closeBtn;
+        private readonly Action _onSettingsChanged;
 
-        public SettingsForm(DictManager dict, Action onRefreshRequested, Func<bool> isRefreshing)
+        // The character box accepts T5 input; the other boxes need plain keys.
+        public bool WantsChineseInput
         {
+            get { return ActiveControl == _charBox; }
+        }
+
+        public SettingsForm(DictManager dict, Action onRefreshRequested, Func<bool> isRefreshing, Action onSettingsChanged)
+        {
+            _onSettingsChanged = onSettingsChanged;
             _dict = dict;
             _onRefreshRequested = onRefreshRequested;
             _isRefreshing = isRefreshing;
 
+            SuspendLayout();
             BuildUi();
+            // Positions above are for 96 DPI; scale them on larger displays.
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            ResumeLayout(false);
             RefreshView();
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            int tallest = Screen.FromControl(this).WorkingArea.Height - 20;
+            if (Height > tallest)
+            {
+                Height = tallest;
+                Top = Screen.FromControl(this).WorkingArea.Top + 10;
+            }
         }
 
         private void BuildUi()
@@ -51,14 +75,14 @@ namespace T5InputDesktop
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            Width = 480;
-            Height = 560;
+            AutoScroll = true;
+            ClientSize = new Size(464, 790);
             BackColor = voidBlack;
             ForeColor = boneWhite;
             Font = new Font("Microsoft JhengHei UI", 9.5f, FontStyle.Regular);
 
             int pad = 16;
-            int innerW = ClientSize.Width - pad * 2;
+            int innerW = ClientSize.Width - pad * 2 - SystemInformation.VerticalScrollBarWidth;
             int y = pad;
 
             Panel accentBar = new Panel();
@@ -79,13 +103,14 @@ namespace T5InputDesktop
             _metaBox = new TextBox();
             _metaBox.Multiline = true;
             _metaBox.ReadOnly = true;
+            _metaBox.TabStop = false;
             _metaBox.BackColor = surfaceDark;
             _metaBox.ForeColor = boneWhite;
             _metaBox.BorderStyle = BorderStyle.FixedSingle;
             _metaBox.Location = new Point(pad, y);
-            _metaBox.Size = new Size(innerW, 92);
+            _metaBox.Size = new Size(innerW, 104);
             Controls.Add(_metaBox);
-            y += 100;
+            y += 112;
 
             _refreshBtn = new Button();
             _refreshBtn.Text = "更新字典 Update dictionary";
@@ -116,6 +141,20 @@ namespace T5InputDesktop
             Controls.Add(lblCustom);
             y += 24;
 
+            string[] headings = new string[] { "字（打一個）", "編碼 1-5（自動）", "粵拼" };
+            int[] columns = new int[] { 0, 80, 215 };
+            for (int i = 0; i < headings.Length; i++)
+            {
+                Label head = new Label();
+                head.Text = headings[i];
+                head.ForeColor = mutedGray;
+                head.Font = new Font("Microsoft JhengHei UI", 8.5f);
+                head.Location = new Point(pad + columns[i], y);
+                head.AutoSize = true;
+                Controls.Add(head);
+            }
+            y += 19;
+
             _charBox = new TextBox();
             _charBox.Location = new Point(pad, y);
             _charBox.Size = new Size(70, 26);
@@ -123,33 +162,20 @@ namespace T5InputDesktop
             _charBox.BackColor = surfaceDark;
             _charBox.ForeColor = boneWhite;
             _charBox.BorderStyle = BorderStyle.FixedSingle;
+            _charBox.TextChanged += HandleCharChanged;
             Controls.Add(_charBox);
 
-            Label lblCharHint = new Label();
-            lblCharHint.Text = "字";
-            lblCharHint.ForeColor = mutedGray;
-            lblCharHint.Location = new Point(pad + 74, y + 4);
-            lblCharHint.AutoSize = true;
-            Controls.Add(lblCharHint);
-
             _codeBox = new TextBox();
-            _codeBox.Location = new Point(pad + 98, y);
+            _codeBox.Location = new Point(pad + 80, y);
             _codeBox.Size = new Size(125, 26);
             _codeBox.BackColor = surfaceDark;
             _codeBox.ForeColor = boneWhite;
             _codeBox.BorderStyle = BorderStyle.FixedSingle;
             Controls.Add(_codeBox);
 
-            Label lblCodeHint = new Label();
-            lblCodeHint.Text = "編碼(1-5)";
-            lblCodeHint.ForeColor = mutedGray;
-            lblCodeHint.Location = new Point(pad + 227, y + 4);
-            lblCodeHint.AutoSize = true;
-            Controls.Add(lblCodeHint);
-
             _jyutBox = new TextBox();
-            _jyutBox.Location = new Point(pad + 294, y);
-            _jyutBox.Size = new Size(76, 26);
+            _jyutBox.Location = new Point(pad + 215, y);
+            _jyutBox.Size = new Size(100, 26);
             _jyutBox.BackColor = surfaceDark;
             _jyutBox.ForeColor = boneWhite;
             _jyutBox.BorderStyle = BorderStyle.FixedSingle;
@@ -199,18 +225,59 @@ namespace T5InputDesktop
             _importBtn.Size = new Size(118, 28);
             _importBtn.Click += HandleImportClick;
             Controls.Add(_importBtn);
-            y += 38;
+            y += 40;
+
+            Label lblLook = new Label();
+            lblLook.Text = "外觀同打字 Options";
+            lblLook.Font = new Font("Microsoft JhengHei UI", 9.5f, FontStyle.Bold);
+            lblLook.Location = new Point(pad, y);
+            lblLook.AutoSize = true;
+            Controls.Add(lblLook);
+            y += 26;
+
+            AppSettings current = _dict.Settings;
+            AddCombo(pad, y, "大小", new string[] { "小", "中", "大" }, current.UiSize,
+                delegate(int i) { _dict.Settings.UiSize = i; });
+            AddCombo(pad + 190, y, "主題", new string[] { "跟 Windows", "深色", "淺色" }, current.Theme,
+                delegate(int i) { _dict.Settings.Theme = i; });
+            y += 32;
+
+            AddCheck(pad, y, "候選字下面顯示下一筆", current.ShowNextStroke,
+                delegate(bool on) { _dict.Settings.ShowNextStroke = on; });
+            y += 26;
+            AddCheck(pad, y, "數字鍵 1–9 揀關聯詞（打數字前撳 Esc）", current.RelatedNumberKeys,
+                delegate(bool on) { _dict.Settings.RelatedNumberKeys = on; });
+            y += 26;
+            AddCheck(pad, y, "記住我揀過嘅字（只存本機）", current.Learning,
+                delegate(bool on) { _dict.Settings.Learning = on; });
+
+            Button clearBtn = new Button();
+            clearBtn.Text = "清除記錄";
+            clearBtn.BackColor = btnDark;
+            clearBtn.ForeColor = boneWhite;
+            clearBtn.FlatStyle = FlatStyle.Flat;
+            clearBtn.FlatAppearance.BorderColor = borderDark;
+            clearBtn.Location = new Point(pad + innerW - 100, y - 4);
+            clearBtn.Size = new Size(100, 28);
+            clearBtn.Click += delegate(object sender, EventArgs e)
+            {
+                _dict.Learned.Clear();
+                _progressLabel.Text = "已清除學習記錄";
+                MessageBox.Show(this, "已清除學習記錄。", "T5 筆畫輸入法", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            Controls.Add(clearBtn);
+            y += 36;
 
             Label lblGuide = new Label();
-            lblGuide.Text = "筆畫：U/Num7=一  I/Num8=丨  O/Num9=丿  J/Num4=丶  K/Num5=乙  L/Num6=＊\r\n切換中英：Shift　啟用/暫停：Alt+Shift+T　` 標點表（再按 ` 或 Tab 切 Emoji）";
+            lblGuide.Text = "U/Num7=一　I/Num8=丨　O/Num9=丿\r\nJ/Num4=丶　K/Num5=乙　L/Num6=＊\r\nShift 中/英　Alt+Shift+T 暫停\r\n` 標點（再撳 ` 或 Tab 轉 Emoji）";
             lblGuide.ForeColor = mutedGray;
             lblGuide.BackColor = Color.FromArgb(14, 14, 14);
             lblGuide.BorderStyle = BorderStyle.FixedSingle;
             lblGuide.Padding = new Padding(8);
             lblGuide.Location = new Point(pad, y);
-            lblGuide.Size = new Size(innerW, 54);
+            lblGuide.Size = new Size(innerW, 96);
             Controls.Add(lblGuide);
-            y += 66;
+            y += 106;
 
             _closeBtn = new Button();
             _closeBtn.Text = "關閉 Close";
@@ -223,6 +290,74 @@ namespace T5InputDesktop
             _closeBtn.Size = new Size(innerW, 34);
             _closeBtn.Click += delegate(object sender, EventArgs e) { Close(); };
             Controls.Add(_closeBtn);
+        }
+
+        private void AddCombo(int x, int y, string label, string[] items, int selected, Action<int> apply)
+        {
+            Label l = new Label();
+            l.Text = label;
+            l.Location = new Point(x, y + 4);
+            l.AutoSize = true;
+            Controls.Add(l);
+
+            ComboBox box = new ComboBox();
+            box.DropDownStyle = ComboBoxStyle.DropDownList;
+            box.Items.AddRange(items);
+            box.SelectedIndex = Math.Max(0, Math.Min(items.Length - 1, selected));
+            box.Location = new Point(x + 42, y);
+            box.Size = new Size(120, 26);
+            box.SelectedIndexChanged += delegate(object sender, EventArgs e)
+            {
+                apply(box.SelectedIndex);
+                ApplySettings();
+            };
+            Controls.Add(box);
+        }
+
+        private void AddCheck(int x, int y, string text, bool value, Action<bool> apply)
+        {
+            CheckBox box = new CheckBox();
+            box.Text = text;
+            box.Checked = value;
+            box.AutoSize = true;
+            box.Location = new Point(x, y);
+            box.CheckedChanged += delegate(object sender, EventArgs e)
+            {
+                apply(box.Checked);
+                ApplySettings();
+            };
+            Controls.Add(box);
+        }
+
+        private void ApplySettings()
+        {
+            _dict.SaveSettings();
+            if (_onSettingsChanged != null)
+            {
+                _onSettingsChanged();
+            }
+        }
+
+        private void HandleCharChanged(object sender, EventArgs e)
+        {
+            string ch = _charBox.Text.Trim();
+            if (!UnicodeHelper.IsSingleCodePoint(ch))
+            {
+                return;
+            }
+            List<DictEntry> known = _dict.EntriesFor(ch);
+            if (known.Count > 0)
+            {
+                _codeBox.Text = known[0].Code;
+                _jyutBox.Text = known[0].Jyutping;
+                _progressLabel.Text = "已自動填筆畫編碼，撳「加」就得。";
+            }
+            else
+            {
+                _codeBox.Text = string.Empty;
+                _jyutBox.Text = string.Empty;
+                _progressLabel.Text = "字典冇呢個字，請自己輸入編碼。";
+            }
         }
 
         public void SetProgressMessage(string msg, bool isBusy)

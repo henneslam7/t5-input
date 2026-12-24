@@ -17,6 +17,11 @@ namespace T5InputDesktop
         private readonly KeyboardHook _hook;
         private readonly NotifyIcon _trayIcon;
         private readonly Timer _fgWatchTimer;
+        private readonly Timer _housekeepingTimer;
+        private IntPtr _lastFocusHwnd = IntPtr.Zero;
+        private bool _mouseWasDown = false;
+        private int _housekeepingTicks = 0;
+        private GuideForm _guideForm;
 
         private readonly ToolStripMenuItem _miMode;
         private readonly ToolStripMenuItem _miEnable;
@@ -42,7 +47,8 @@ namespace T5InputDesktop
             _engine.ModeChanged += HandleModeChanged;
 
             _fgWatchTimer = new Timer();
-            _fgWatchTimer.Interval = 250;
+            // Short enough to notice a mouse click while suggestions are showing.
+            _fgWatchTimer.Interval = 40;
             _fgWatchTimer.Tick += HandleForegroundWatchTick;
 
             ContextMenuStrip menu = new ContextMenuStrip();
@@ -97,8 +103,12 @@ namespace T5InputDesktop
             miSettings.Click += delegate(object s, EventArgs e) { OpenSettings(); };
             menu.Items.Add(miSettings);
 
+            ToolStripMenuItem miGuide = new ToolStripMenuItem("使用教學");
+            miGuide.Click += delegate(object s, EventArgs e) { OpenGuide(); };
+            menu.Items.Add(miGuide);
+
             ToolStripMenuItem miUpdate = new ToolStripMenuItem("立即更新字典");
-            miUpdate.Click += delegate(object s, EventArgs e) { StartDictionaryRefresh(); };
+            miUpdate.Click += delegate(object s, EventArgs e) { StartDictionaryRefresh(false); };
             menu.Items.Add(miUpdate);
 
             ToolStripMenuItem miOpenData = new ToolStripMenuItem("開啟資料夾 (t5-data)");
@@ -146,16 +156,59 @@ namespace T5InputDesktop
             if (_dict.DictEntryCount == 0)
             {
                 _toastForm.ShowToast("T5 首次下載字典中…", Color.FromArgb(110, 10, 10), 2200);
-                StartDictionaryRefresh();
-            }
-            else if (_dict.NeedsWeeklyRefresh())
-            {
-                StartDictionaryRefresh();
+                StartDictionaryRefresh(false);
             }
             else
             {
+                WarmCache();
                 _toastForm.ShowToast("T5 已就緒 (中 T5)", Color.FromArgb(158, 14, 14), 1100);
+                if (_dict.NeedsWeeklyRefresh())
+                {
+                    StartDictionaryRefresh(true);
+                }
             }
+
+            _housekeepingTimer = new Timer();
+            _housekeepingTimer.Interval = 15000;
+            _housekeepingTimer.Tick += delegate(object s, EventArgs e)
+            {
+                _dict.Learned.SaveIfDirty();
+                // Every 6 hours, check whether the weekly update is due.
+                if (++_housekeepingTicks >= 1440)
+                {
+                    _housekeepingTicks = 0;
+                    if (_dict.NeedsWeeklyRefresh())
+                    {
+                        StartDictionaryRefresh(true);
+                    }
+                }
+            };
+            _housekeepingTimer.Start();
+
+            if (!_dict.Settings.GuideSeen)
+            {
+                _dict.Settings.GuideSeen = true;
+                _dict.SaveSettings();
+                OpenGuide();
+            }
+        }
+
+        private void WarmCache()
+        {
+            Task.Run(delegate { _dict.WarmLookupCache(InputEngine.MaxLookupResults); });
+        }
+
+        private void OpenGuide()
+        {
+            if (_guideForm != null && !_guideForm.IsDisposed)
+            {
+                _guideForm.Activate();
+                return;
+            }
+            _engine.ResetTransientState();
+            _guideForm = new GuideForm(_dict);
+            _guideForm.Show();
+            _guideForm.Activate();
         }
 
         private bool ShouldBypassHook()
@@ -163,7 +216,8 @@ namespace T5InputDesktop
             if (_settingsForm != null && !_settingsForm.IsDisposed && _settingsForm.Visible)
             {
                 IntPtr fg = NativeMethods.GetForegroundWindow();
-                if (fg == _settingsForm.Handle)
+                // Chinese input stays on in the "custom word" character box.
+                if (fg == _settingsForm.Handle && !_settingsForm.WantsChineseInput)
                 {
                     return true;
                 }
@@ -189,28 +243,43 @@ namespace T5InputDesktop
             {
                 return;
             }
-            Action sync = delegate
+            // Always queued, so drawing never delays the keyboard hook.
+            _candidateForm.BeginInvoke(new Action(delegate
             {
                 _candidateForm.SyncWithEngine();
-                if (_candidateForm.Visible)
+                if (_candidateForm.Visible || _engine.HasContext)
                 {
                     _lastForegroundHwnd = NativeMethods.GetForegroundWindow();
-                    _fgWatchTimer.Start();
+                    _lastFocusHwnd = FocusedControl(_lastForegroundHwnd);
+                    if (!_fgWatchTimer.Enabled)
+                    {
+                        _mouseWasDown = IsMouseDown();
+                        _fgWatchTimer.Start();
+                    }
                 }
                 else
                 {
                     _fgWatchTimer.Stop();
                 }
-            };
+            }));
+        }
 
-            if (_candidateForm.InvokeRequired)
-            {
-                _candidateForm.BeginInvoke(sync);
-            }
-            else
-            {
-                sync();
-            }
+        private static IntPtr FocusedControl(IntPtr foreground)
+        {
+            uint pid;
+            uint thread = NativeMethods.GetWindowThreadProcessId(foreground, out pid);
+            NativeMethods.GUITHREADINFO gui = new NativeMethods.GUITHREADINFO();
+            gui.cbSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.GUITHREADINFO));
+            return thread != 0 && NativeMethods.GetGUIThreadInfo(thread, ref gui) ? gui.hwndFocus : IntPtr.Zero;
+        }
+
+        private static bool IsMouseDown()
+        {
+            // Not short-circuited: each call also clears that button's "tapped" flag.
+            bool left = NativeMethods.WasPressed(NativeMethods.VK_LBUTTON);
+            bool right = NativeMethods.WasPressed(NativeMethods.VK_RBUTTON);
+            bool middle = NativeMethods.WasPressed(NativeMethods.VK_MBUTTON);
+            return left || right || middle;
         }
 
         private void HandleModeChanged(string toastText, bool isChinese, bool isEnabled)
@@ -231,13 +300,32 @@ namespace T5InputDesktop
 
         private void HandleForegroundWatchTick(object sender, EventArgs e)
         {
-            if (!_candidateForm.Visible)
+            _engine.ExpireIfIdle();
+            if (!_candidateForm.Visible && !_engine.HasContext)
             {
                 _fgWatchTimer.Stop();
                 return;
             }
+
+            // Stale suggestions must not survive moving somewhere else.
             IntPtr fg = NativeMethods.GetForegroundWindow();
-            if (fg != IntPtr.Zero && _lastForegroundHwnd != IntPtr.Zero && fg != _lastForegroundHwnd)
+            bool moved = fg != IntPtr.Zero && _lastForegroundHwnd != IntPtr.Zero && fg != _lastForegroundHwnd;
+            if (!moved && fg != IntPtr.Zero && _lastFocusHwnd != IntPtr.Zero)
+            {
+                IntPtr focus = FocusedControl(fg);
+                moved = focus != IntPtr.Zero && focus != _lastFocusHwnd;
+            }
+            bool down = IsMouseDown();
+            if (down && !_mouseWasDown)
+            {
+                NativeMethods.POINT p;
+                if (NativeMethods.GetCursorPos(out p) && !_candidateForm.OwnsClickAt(new Point(p.x, p.y)))
+                {
+                    moved = true;
+                }
+            }
+            _mouseWasDown = down;
+            if (moved)
             {
                 _engine.ResetTransientState();
             }
@@ -335,7 +423,10 @@ namespace T5InputDesktop
             }
 
             _engine.ResetTransientState();
-            _settingsForm = new SettingsForm(_dict, StartDictionaryRefresh, delegate { return _isRefreshing; });
+            _settingsForm = new SettingsForm(_dict,
+                delegate { StartDictionaryRefresh(false); },
+                delegate { return _isRefreshing; },
+                delegate { _candidateForm.SyncWithEngine(); });
             _settingsForm.FormClosed += delegate(object s, FormClosedEventArgs e)
             {
                 _settingsForm = null;
@@ -343,7 +434,8 @@ namespace T5InputDesktop
             _settingsForm.Show();
         }
 
-        private void StartDictionaryRefresh()
+        // quiet: an automatic update; say nothing unless it succeeds.
+        private void StartDictionaryRefresh(bool quiet)
         {
             if (_isRefreshing)
             {
@@ -371,6 +463,7 @@ namespace T5InputDesktop
                     _candidateForm.BeginInvoke(new Action(delegate
                     {
                         _isRefreshing = false;
+                        WarmCache();
                         if (_settingsForm != null && !_settingsForm.IsDisposed)
                         {
                             _settingsForm.RefreshView();
@@ -389,7 +482,11 @@ namespace T5InputDesktop
                         {
                             _settingsForm.SetProgressMessage("失敗：" + ex.Message, false);
                         }
-                        _toastForm.ShowToast("字典下載失敗", Color.FromArgb(196, 24, 24), 2200);
+                        if (!quiet)
+                        {
+                            _toastForm.ShowToast(_dict.DictEntryCount > 0 ? "更新失敗，照用原本字典" : "字典下載失敗",
+                                Color.FromArgb(196, 24, 24), 2200);
+                        }
                     }));
                 }
             });
@@ -399,7 +496,14 @@ namespace T5InputDesktop
         {
             _fgWatchTimer.Stop();
             _fgWatchTimer.Dispose();
+            _housekeepingTimer.Stop();
+            _housekeepingTimer.Dispose();
             _hook.Dispose();
+            _dict.Learned.SaveIfDirty();
+            if (_guideForm != null && !_guideForm.IsDisposed)
+            {
+                _guideForm.Close();
+            }
 
             if (_settingsForm != null && !_settingsForm.IsDisposed)
             {

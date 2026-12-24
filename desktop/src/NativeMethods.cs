@@ -21,6 +21,10 @@ namespace T5InputDesktop
         public const int VK_TAB = 0x09;
         public const int VK_RETURN = 0x0D;
         public const int VK_SHIFT = 0x10;
+        public const int VK_CAPITAL = 0x14;
+        public const int VK_LBUTTON = 0x01;
+        public const int VK_RBUTTON = 0x02;
+        public const int VK_MBUTTON = 0x04;
         public const int VK_CONTROL = 0x11;
         public const int VK_MENU = 0x12;
         public const int VK_ESCAPE = 0x1B;
@@ -288,6 +292,21 @@ namespace T5InputDesktop
             catch
             {
             }
+        }
+
+        [DllImport("user32.dll")]
+        public static extern short GetKeyState(int nVirtKey);
+
+        public static bool IsToggledOn(int vk)
+        {
+            return (GetKeyState(vk) & 1) != 0;
+        }
+
+        // Down now, or tapped since the last time this was asked.
+        public static bool WasPressed(int vk)
+        {
+            short state = GetAsyncKeyState(vk);
+            return (state & 0x8000) != 0 || (state & 0x0001) != 0;
         }
 
         public static bool IsKeyDown(int vk)

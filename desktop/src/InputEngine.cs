@@ -22,6 +22,23 @@ namespace T5InputDesktop
         private int _selectionIndex = 0;
         private List<AssocEntry> _relatedWords = new List<AssocEntry>();
         private string _lastCommittedChar = string.Empty;
+        // Last one or two characters typed in a row, for suggestions and learning.
+        private string _context = string.Empty;
+        private DateTime _lastCommitAt = DateTime.MinValue;
+
+        public const int RelatedSeconds = 6;
+        public const int ContextSeconds = 15;
+
+        // Replaceable so tests can move time forward.
+        public Func<DateTime> Clock = delegate { return DateTime.UtcNow; };
+
+        // Set by the keyboard hook before each key.
+        public bool CapsLockOn { get; set; }
+
+        public bool HasContext
+        {
+            get { return _context.Length > 0; }
+        }
 
         private static readonly DictEntry[] PunctuationList = new DictEntry[]
         {
@@ -301,10 +318,51 @@ namespace T5InputDesktop
             _candidates = new List<DictEntry>();
             _selectionIndex = 0;
             _relatedWords = new List<AssocEntry>();
+            _context = string.Empty;
             if (changed)
             {
                 RaiseStateChanged();
             }
+        }
+
+        // Hides stale suggestions, so number keys go back to typing numbers.
+        public void ExpireIfIdle()
+        {
+            double idle = (Clock() - _lastCommitAt).TotalSeconds;
+            if (_context.Length > 0 && idle >= ContextSeconds && _inputBuffer.Length == 0)
+            {
+                _context = string.Empty;
+            }
+            if (_relatedWords.Count > 0 && idle >= RelatedSeconds)
+            {
+                _relatedWords = new List<AssocEntry>();
+                RaiseStateChanged();
+            }
+        }
+
+        // A key is going to the application, so the cursor has moved on.
+        private bool PassThrough(int vkCode)
+        {
+            if (vkCode == NativeMethods.VK_BACK && _context.Length > 0 && _dict.Settings.Learning)
+            {
+                _dict.Learned.UndoLast();
+            }
+            ResetTransientState();
+            return false;
+        }
+
+        private void Remember(string text)
+        {
+            foreach (string ch in UnicodeHelper.SplitCodePoints(text))
+            {
+                if (_dict.Settings.Learning)
+                {
+                    _dict.Learned.Record(UnicodeHelper.GetLastCodePoints(_context, 1), ch);
+                }
+                _context = UnicodeHelper.GetLastCodePoints(_context + ch, 2);
+            }
+            _lastCommittedChar = UnicodeHelper.GetLastCodePoints(_context, 1);
+            _lastCommitAt = Clock();
         }
 
         public void SwitchPickerMode(bool toEmoji)
@@ -382,6 +440,8 @@ namespace T5InputDesktop
             _candidates = new List<DictEntry>();
             _selectionIndex = 0;
             _relatedWords = new List<AssocEntry>();
+            Remember(prefix);
+            _context = string.Empty;
             _lastCommittedChar = string.Empty;
 
             RaiseStateChanged();
@@ -401,6 +461,8 @@ namespace T5InputDesktop
             _relatedWords = new List<AssocEntry>();
             _candidates = new List<DictEntry>(PunctuationList);
             _selectionIndex = 0;
+            Remember(autoCommit);
+            _context = string.Empty;
             RaiseStateChanged();
 
             if (!string.IsNullOrEmpty(autoCommit))
@@ -413,17 +475,18 @@ namespace T5InputDesktop
         {
             if (!_isEnabled || !_isChineseMode || ctrl || alt || win)
             {
-                if (_inputBuffer.Length == 0 && !IsPickerOpen && _relatedWords.Count > 0 && !IsModifierKey(vkCode))
-                {
-                    _relatedWords = new List<AssocEntry>();
-                    RaiseStateChanged();
-                }
-                return false;
+                return IsModifierKey(vkCode) ? false : PassThrough(vkCode);
             }
 
             if (IsModifierKey(vkCode))
             {
                 return false;
+            }
+
+            // With Caps Lock on, letters are typed as letters.
+            if (CapsLockOn && vkCode >= 0x41 && vkCode <= 0x5A)
+            {
+                return PassThrough(vkCode);
             }
 
             if (shift)
@@ -435,12 +498,7 @@ namespace T5InputDesktop
                     CommitPunctuationText(punct, isQuote);
                     return true;
                 }
-                if (_inputBuffer.Length == 0 && !IsPickerOpen && _relatedWords.Count > 0)
-                {
-                    _relatedWords = new List<AssocEntry>();
-                    RaiseStateChanged();
-                }
-                return false;
+                return PassThrough(vkCode);
             }
 
             if (IsPickerOpen)
@@ -535,8 +593,7 @@ namespace T5InputDesktop
                 }
                 else
                 {
-                    ResetTransientState();
-                    return false;
+                    return PassThrough(vkCode);
                 }
             }
 
@@ -646,11 +703,7 @@ namespace T5InputDesktop
                 }
 
                 // Other keys cancel composition and pass through cleanly
-                _inputBuffer = string.Empty;
-                _candidates = new List<DictEntry>();
-                _selectionIndex = 0;
-                RaiseStateChanged();
-                return false;
+                return PassThrough(vkCode);
             }
 
             if (_relatedWords.Count > 0)
@@ -661,22 +714,19 @@ namespace T5InputDesktop
                     RaiseStateChanged();
                     return true;
                 }
-                if (vkCode >= 0x31 && vkCode <= 0x39)
+                if (vkCode >= 0x31 && vkCode <= 0x39 && _dict.Settings.RelatedNumberKeys)
                 {
                     int idx = vkCode - 0x31;
-                    if (idx < _relatedWords.Count)
+                    if (idx < _relatedWords.Count && (Clock() - _lastCommitAt).TotalSeconds < RelatedSeconds)
                     {
                         CommitRelatedAt(idx);
                         return true;
                     }
                 }
-                // Any other key clears the related strip and passes through
-                _relatedWords = new List<AssocEntry>();
-                RaiseStateChanged();
-                return false;
             }
 
-            return false;
+            // Any other key clears the related strip and passes through
+            return PassThrough(vkCode);
         }
 
         private static bool IsModifierKey(int vkCode)
@@ -726,12 +776,13 @@ namespace T5InputDesktop
             if (wasPicker)
             {
                 _relatedWords = new List<AssocEntry>();
+                _context = string.Empty;
                 _lastCommittedChar = string.Empty;
             }
             else
             {
-                _lastCommittedChar = ch;
-                RefreshRelated(ch);
+                Remember(ch);
+                RefreshRelated();
             }
 
             RaiseStateChanged();
@@ -745,11 +796,9 @@ namespace T5InputDesktop
                 return;
             }
 
-            AssocEntry entry = _relatedWords[index];
-            string rest = UnicodeHelper.GetAfterFirstCodePoint(entry.Word);
-            string nextLead = UnicodeHelper.GetLastCodePoint(entry.Word);
-            _lastCommittedChar = nextLead;
-            RefreshRelated(nextLead);
+            string rest = _relatedWords[index].Rest;
+            Remember(rest);
+            RefreshRelated();
 
             RaiseStateChanged();
             if (!string.IsNullOrEmpty(rest))
@@ -758,9 +807,9 @@ namespace T5InputDesktop
             }
         }
 
-        private void RefreshRelated(string leadChar)
+        private void RefreshRelated()
         {
-            _relatedWords = _dict.GetAssociations(leadChar, PageSize);
+            _relatedWords = _dict.GetAssociations(_context, PageSize);
         }
 
         private void RaiseCommitText(string text)

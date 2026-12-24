@@ -16,9 +16,21 @@ namespace T5InputDesktop
         public const string CANTONESE_CHARS_URL = "https://raw.githubusercontent.com/rime/rime-cantonese/main/jyut6ping3.chars.dict.yaml";
         public const string CANTONESE_WORDS_URL = "https://raw.githubusercontent.com/rime/rime-cantonese/main/jyut6ping3.words.dict.yaml";
         public const string ESSAY_URL = "https://raw.githubusercontent.com/rime/rime-essay/master/essay.txt";
+        // Spoken Cantonese word frequencies (the vocabulary rime-cantonese itself sorts by).
+        public const string CANTO_FREQ_URL = "https://raw.githubusercontent.com/rime/rime-cantonese/main/essay-cantonese.txt";
 
-        private const int ASSOC_ESSAY_PER_LEAD = 15;
-        private const int ASSOC_CANTO_PER_LEAD = 10;
+        // Bump when the cached files change meaning, so old caches are rebuilt.
+        public const int FormatVersion = 2;
+
+        // Written-Chinese counts are only a fallback for characters that the
+        // Cantonese list does not have, so scale them down.
+        private const int WRITTEN_FALLBACK_DIVISOR = 10;
+        private const int ASSOC_SPOKEN_PER_LEAD = 12;
+        private const int ASSOC_LISTED_PER_LEAD = 6;
+        private const int ASSOC_WRITTEN_PER_LEAD = 6;
+        private const int ASSOC_PER_PAIR = 5;
+        private const int ASSOC_PAIR_MIN_FREQ = 200;
+        private const int LEARN_STEP = 300000;
 
         private readonly object _lock = new object();
         private readonly JavaScriptSerializer _json;
@@ -28,8 +40,11 @@ namespace T5InputDesktop
         private List<DictEntry> _userDict = new List<DictEntry>();
         private Dictionary<string, List<AssocEntry>> _assocIndex = new Dictionary<string, List<AssocEntry>>();
         private TrieNode _trieRoot = new TrieNode();
+        private Dictionary<string, List<DictEntry>> _byChar = new Dictionary<string, List<DictEntry>>();
+        private Dictionary<string, List<DictEntry>> _lookupCache = new Dictionary<string, List<DictEntry>>();
         private DictMeta _meta;
         private AppSettings _settings = new AppSettings();
+        private LearnStore _learn;
 
         public DictManager()
             : this(ResolveDefaultDataDir())
@@ -43,6 +58,12 @@ namespace T5InputDesktop
 
             _json = new JavaScriptSerializer();
             _json.MaxJsonLength = int.MaxValue;
+            _learn = new LearnStore(Path.Combine(_dataDir, "learned.tsv"));
+        }
+
+        public LearnStore Learned
+        {
+            get { return _learn; }
         }
 
         public string DataDir
@@ -208,9 +229,12 @@ namespace T5InputDesktop
             return entries;
         }
 
-        public static Dictionary<string, string> ParseCantoneseChars(string text)
+        // Every pronunciation that shares the highest weight for each character.
+        // rime-cantonese writes rare readings as e.g. "0%" or "3%"; no weight means 100%.
+        public static Dictionary<string, List<string>> ParseCantoneseReadings(string text)
         {
-            Dictionary<string, string> map = new Dictionary<string, string>();
+            Dictionary<string, List<string>> map = new Dictionary<string, List<string>>();
+            Dictionary<string, double> best = new Dictionary<string, double>();
             if (string.IsNullOrEmpty(text))
             {
                 return map;
@@ -226,22 +250,98 @@ namespace T5InputDesktop
                         continue;
                     }
                     string[] cols = line.Split('\t');
-                    if (cols.Length < 2)
+                    if (cols.Length < 2 || !UnicodeHelper.IsSingleCodePoint(cols[0]))
                     {
                         continue;
                     }
-                    string ch = cols[0];
-                    if (!UnicodeHelper.IsSingleCodePoint(ch))
+                    double weight = 100.0;
+                    if (cols.Length >= 3 && cols[2].Trim().EndsWith("%"))
                     {
-                        continue;
+                        double parsed;
+                        if (double.TryParse(cols[2].Trim().TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out parsed))
+                        {
+                            weight = parsed;
+                        }
                     }
-                    if (!map.ContainsKey(ch))
+                    double current;
+                    if (!best.TryGetValue(cols[0], out current) || weight > current)
                     {
-                        map[ch] = cols[1].Trim();
+                        best[cols[0]] = weight;
+                        map[cols[0]] = new List<string>();
+                    }
+                    if (weight >= best[cols[0]])
+                    {
+                        map[cols[0]].Add(cols[1].Trim());
                     }
                 }
             }
             return map;
+        }
+
+        // Where several readings tie, pick the one used most in common words.
+        public static Dictionary<string, string> PickReadings(
+            Dictionary<string, List<string>> readings,
+            string wordsText,
+            Dictionary<string, int> wordFreq)
+        {
+            Dictionary<string, long> usage = new Dictionary<string, long>();
+            if (!string.IsNullOrEmpty(wordsText))
+            {
+                using (StringReader reader = new StringReader(wordsText))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        string[] cols = line.Split('\t');
+                        if (cols.Length < 2 || line[0] == '#')
+                        {
+                            continue;
+                        }
+                        string[] syllables = cols[1].Trim().Split(' ');
+                        List<string> chars = UnicodeHelper.SplitCodePoints(cols[0]);
+                        if (chars.Count < 2 || chars.Count != syllables.Length)
+                        {
+                            continue;
+                        }
+                        int freq = 0;
+                        if (wordFreq != null)
+                        {
+                            wordFreq.TryGetValue(cols[0], out freq);
+                        }
+                        for (int i = 0; i < chars.Count; i++)
+                        {
+                            string key = chars[i] + " " + syllables[i];
+                            long n;
+                            usage.TryGetValue(key, out n);
+                            usage[key] = n + freq + 1;
+                        }
+                    }
+                }
+            }
+
+            Dictionary<string, string> result = new Dictionary<string, string>();
+            foreach (KeyValuePair<string, List<string>> kv in readings)
+            {
+                string chosen = kv.Value[0];
+                long chosenUse = -1;
+                foreach (string reading in kv.Value)
+                {
+                    long n;
+                    usage.TryGetValue(kv.Key + " " + reading, out n);
+                    if (n > chosenUse)
+                    {
+                        chosen = reading;
+                        chosenUse = n;
+                    }
+                }
+                result[kv.Key] = chosen;
+            }
+            return result;
+        }
+
+        public static Dictionary<string, string> ParseCantoneseChars(string text)
+        {
+            return PickReadings(ParseCantoneseReadings(text), null, null);
         }
 
         public static List<string> ParseCantoneseWords(string text)
@@ -328,108 +428,147 @@ namespace T5InputDesktop
             return jyutpingMap != null && jyutpingMap.ContainsKey(ch);
         }
 
+        // Keys are one character (what usually follows it) or two characters
+        // (what usually completes that pair). Spoken Cantonese frequency leads;
+        // words only found in the dictionary list get reserved places so that
+        // e.g. 我哋 and 佢哋 are not pushed off the bar.
         public static Dictionary<string, List<AssocEntry>> BuildAssociationIndex(
-            List<KeyValuePair<string, int>> essayPhrases,
-            List<string> cantoWords)
+            List<KeyValuePair<string, int>> writtenPhrases,
+            List<KeyValuePair<string, int>> spokenPhrases,
+            List<string> listedWords,
+            Dictionary<string, int> charFreq)
         {
-            Dictionary<string, List<AssocEntry>> byLead = new Dictionary<string, List<AssocEntry>>();
+            Dictionary<string, List<AssocEntry>> spoken = new Dictionary<string, List<AssocEntry>>();
+            Dictionary<string, List<AssocEntry>> written = new Dictionary<string, List<AssocEntry>>();
+            Dictionary<string, List<AssocEntry>> listed = new Dictionary<string, List<AssocEntry>>();
+            Dictionary<string, List<AssocEntry>> pairs = new Dictionary<string, List<AssocEntry>>();
+            HashSet<string> spokenWords = new HashSet<string>();
 
-            if (essayPhrases != null)
+            if (spokenPhrases != null)
             {
-                for (int i = 0; i < essayPhrases.Count; i++)
+                foreach (KeyValuePair<string, int> p in spokenPhrases)
                 {
-                    string word = essayPhrases[i].Key;
-                    int freq = essayPhrases[i].Value;
-                    string lead = UnicodeHelper.GetFirstCodePoint(word);
-                    List<AssocEntry> arr;
-                    if (!byLead.TryGetValue(lead, out arr))
+                    spokenWords.Add(p.Key);
+                    AssocEntry entry = new AssocEntry(p.Key, p.Value, "canto");
+                    AddTo(spoken, UnicodeHelper.GetFirstCodePoint(p.Key), entry);
+                    if (p.Value >= ASSOC_PAIR_MIN_FREQ && UnicodeHelper.GetCodePointCount(p.Key) >= 3)
                     {
-                        arr = new List<AssocEntry>();
-                        byLead[lead] = arr;
-                    }
-                    arr.Add(new AssocEntry(word, freq, "essay"));
-                }
-
-                foreach (KeyValuePair<string, List<AssocEntry>> kv in byLead)
-                {
-                    List<AssocEntry> arr = kv.Value;
-                    arr.Sort(CompareAssocByFreqDesc);
-                    if (arr.Count > ASSOC_ESSAY_PER_LEAD)
-                    {
-                        arr.RemoveRange(ASSOC_ESSAY_PER_LEAD, arr.Count - ASSOC_ESSAY_PER_LEAD);
+                        AddTo(pairs, UnicodeHelper.GetFirstCodePoints(p.Key, 2), entry);
                     }
                 }
             }
-
-            if (cantoWords != null)
+            if (listedWords != null)
             {
-                Dictionary<string, List<string>> cantoByLead = new Dictionary<string, List<string>>();
-                for (int i = 0; i < cantoWords.Count; i++)
+                HashSet<string> seen = new HashSet<string>();
+                foreach (string word in listedWords)
                 {
-                    string word = cantoWords[i];
-                    string lead = UnicodeHelper.GetFirstCodePoint(word);
-                    List<string> arr;
-                    if (!cantoByLead.TryGetValue(lead, out arr))
+                    List<string> chars = UnicodeHelper.SplitCodePoints(word);
+                    if (chars.Count != 2 || spokenWords.Contains(word) || !seen.Add(word))
                     {
-                        arr = new List<string>();
-                        cantoByLead[lead] = arr;
+                        continue;
                     }
-                    arr.Add(word);
+                    int a = 0;
+                    int b = 0;
+                    if (charFreq != null)
+                    {
+                        charFreq.TryGetValue(chars[0], out a);
+                        charFreq.TryGetValue(chars[1], out b);
+                    }
+                    // Only used to order these words among themselves.
+                    AddTo(listed, chars[0], new AssocEntry(word, Math.Min(a, b), "dict"));
                 }
-
-                foreach (KeyValuePair<string, List<string>> kv in cantoByLead)
+            }
+            if (writtenPhrases != null)
+            {
+                foreach (KeyValuePair<string, int> p in writtenPhrases)
                 {
-                    string lead = kv.Key;
-                    List<string> cantoArr = kv.Value;
-                    cantoArr.Sort(CompareStringByCodePointLengthAsc);
-
-                    List<AssocEntry> targetArr;
-                    if (!byLead.TryGetValue(lead, out targetArr))
-                    {
-                        targetArr = new List<AssocEntry>();
-                    }
-
-                    HashSet<string> existing = new HashSet<string>();
-                    for (int i = 0; i < targetArr.Count; i++)
-                    {
-                        existing.Add(targetArr[i].Word);
-                    }
-
-                    int added = 0;
-                    for (int i = 0; i < cantoArr.Count; i++)
-                    {
-                        if (added >= ASSOC_CANTO_PER_LEAD)
-                        {
-                            break;
-                        }
-                        string w = cantoArr[i];
-                        if (existing.Contains(w))
-                        {
-                            continue;
-                        }
-                        targetArr.Add(new AssocEntry(w, 0, "canto"));
-                        existing.Add(w);
-                        added++;
-                    }
-
-                    if (added > 0)
-                    {
-                        byLead[lead] = targetArr;
-                    }
+                    AddTo(written, UnicodeHelper.GetFirstCodePoint(p.Key), new AssocEntry(p.Key, p.Value, "essay"));
                 }
             }
 
-            return byLead;
+            SortAndTrim(spoken, ASSOC_SPOKEN_PER_LEAD);
+            SortAndTrim(listed, ASSOC_LISTED_PER_LEAD);
+            SortAndTrim(written, ASSOC_SPOKEN_PER_LEAD);
+            SortAndTrim(pairs, ASSOC_PER_PAIR);
+
+            HashSet<string> leads = new HashSet<string>(spoken.Keys);
+            leads.UnionWith(listed.Keys);
+            leads.UnionWith(written.Keys);
+
+            Dictionary<string, List<AssocEntry>> result = new Dictionary<string, List<AssocEntry>>();
+            foreach (string lead in leads)
+            {
+                List<AssocEntry> s = Get(spoken, lead);
+                List<AssocEntry> l = Get(listed, lead);
+                List<AssocEntry> merged = new List<AssocEntry>();
+                HashSet<string> used = new HashSet<string>();
+                // Two spoken, then two dictionary-only, then the rest.
+                AppendRange(merged, used, s, 0, 2);
+                AppendRange(merged, used, l, 0, 2);
+                AppendRange(merged, used, s, 2, s.Count);
+                AppendRange(merged, used, l, 2, l.Count);
+                int writtenAdded = 0;
+                foreach (AssocEntry w in Get(written, lead))
+                {
+                    if (writtenAdded >= ASSOC_WRITTEN_PER_LEAD) break;
+                    if (used.Add(w.Word))
+                    {
+                        merged.Add(w);
+                        writtenAdded++;
+                    }
+                }
+                result[lead] = merged;
+            }
+            foreach (KeyValuePair<string, List<AssocEntry>> kv in pairs)
+            {
+                result[kv.Key] = kv.Value;
+            }
+            return result;
+        }
+
+        private static void AddTo(Dictionary<string, List<AssocEntry>> map, string key, AssocEntry entry)
+        {
+            List<AssocEntry> list;
+            if (!map.TryGetValue(key, out list))
+            {
+                list = new List<AssocEntry>();
+                map[key] = list;
+            }
+            list.Add(entry);
+        }
+
+        private static List<AssocEntry> Get(Dictionary<string, List<AssocEntry>> map, string key)
+        {
+            List<AssocEntry> list;
+            return map.TryGetValue(key, out list) ? list : new List<AssocEntry>();
+        }
+
+        private static void AppendRange(List<AssocEntry> target, HashSet<string> used, List<AssocEntry> source, int from, int to)
+        {
+            for (int i = from; i < to && i < source.Count; i++)
+            {
+                if (used.Add(source[i].Word))
+                {
+                    target.Add(source[i]);
+                }
+            }
+        }
+
+        private static void SortAndTrim(Dictionary<string, List<AssocEntry>> map, int max)
+        {
+            foreach (List<AssocEntry> list in map.Values)
+            {
+                list.Sort(CompareAssocByFreqDesc);
+                if (list.Count > max)
+                {
+                    list.RemoveRange(max, list.Count - max);
+                }
+            }
         }
 
         private static int CompareAssocByFreqDesc(AssocEntry a, AssocEntry b)
         {
-            return b.Freq.CompareTo(a.Freq);
-        }
-
-        private static int CompareStringByCodePointLengthAsc(string a, string b)
-        {
-            return UnicodeHelper.GetCodePointCount(a).CompareTo(UnicodeHelper.GetCodePointCount(b));
+            return a.Freq != b.Freq ? b.Freq.CompareTo(a.Freq) : string.CompareOrdinal(a.Word, b.Word);
         }
 
         public static TrieNode BuildTrie(List<DictEntry> entries)
@@ -488,87 +627,99 @@ namespace T5InputDesktop
             }
         }
 
-        public List<DictEntry> LookupAndRank(string buffer, int maxResults)
+        private static bool CodeMatches(string code, string buffer)
         {
-            if (string.IsNullOrEmpty(buffer))
+            if (code.Length < buffer.Length)
             {
-                return new List<DictEntry>();
+                return false;
             }
+            for (int i = 0; i < buffer.Length; i++)
+            {
+                if (buffer[i] != '6' && buffer[i] != code[i])
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
 
+        private static int CompareEntries(DictEntry a, DictEntry b, int targetLen, int scoreA, int scoreB)
+        {
+            bool aExact = a.Code.Length == targetLen;
+            bool bExact = b.Code.Length == targetLen;
+            if (aExact != bExact)
+            {
+                return aExact ? -1 : 1;
+            }
+            if (scoreA != scoreB)
+            {
+                return scoreB.CompareTo(scoreA);
+            }
+            if (a.Code.Length != b.Code.Length)
+            {
+                return a.Code.Length.CompareTo(b.Code.Length);
+            }
+            return string.CompareOrdinal(a.Char, b.Char);
+        }
+
+        // Dictionary-only ranking for a stroke buffer. It depends on nothing the
+        // user does, so it is cached; short buffers are computed ahead of time
+        // because the lookup runs inside the keyboard hook.
+        private List<DictEntry> BaseLookup(string buffer, int maxResults)
+        {
             TrieNode root;
+            Dictionary<string, List<DictEntry>> cache;
             lock (_lock)
             {
                 root = _trieRoot;
+                cache = _lookupCache;
             }
 
-            if (root == null)
+            string key = maxResults.ToString(CultureInfo.InvariantCulture) + ":" + buffer;
+            lock (cache)
             {
-                return new List<DictEntry>();
+                List<DictEntry> hit;
+                if (cache.TryGetValue(key, out hit))
+                {
+                    return hit;
+                }
             }
 
             List<TrieNode> frontier = new List<TrieNode>();
             frontier.Add(root);
-
-            for (int i = 0; i < buffer.Length; i++)
+            for (int i = 0; i < buffer.Length && frontier.Count > 0; i++)
             {
                 char ch = buffer[i];
                 List<TrieNode> nextFrontier = new List<TrieNode>();
-                for (int f = 0; f < frontier.Count; f++)
+                foreach (TrieNode node in frontier)
                 {
-                    TrieNode node = frontier[f];
-                    if (ch == '6')
+                    for (int d = 1; d <= 5; d++)
                     {
-                        for (int d = 1; d <= 5; d++)
-                        {
-                            if (node.Next[d] != null)
-                            {
-                                nextFrontier.Add(node.Next[d]);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        int d = ch - '0';
-                        if (d >= 1 && d <= 5 && node.Next[d] != null)
+                        if ((ch == '6' || ch - '0' == d) && node.Next[d] != null)
                         {
                             nextFrontier.Add(node.Next[d]);
                         }
                     }
                 }
                 frontier = nextFrontier;
-                if (frontier.Count == 0)
-                {
-                    return new List<DictEntry>();
-                }
             }
 
             List<DictEntry> matches = new List<DictEntry>();
-            for (int i = 0; i < frontier.Count; i++)
+            foreach (TrieNode node in frontier)
             {
-                CollectAll(frontier[i], matches);
+                CollectAll(node, matches);
             }
 
             int targetLen = buffer.Length;
             matches.Sort(delegate(DictEntry a, DictEntry b)
             {
-                bool aExact = a.Code.Length == targetLen;
-                bool bExact = b.Code.Length == targetLen;
-                if (aExact != bExact)
-                {
-                    return aExact ? -1 : 1;
-                }
-                if (b.Freq != a.Freq)
-                {
-                    return b.Freq.CompareTo(a.Freq);
-                }
-                return a.Code.Length.CompareTo(b.Code.Length);
+                return CompareEntries(a, b, targetLen, a.Freq, b.Freq);
             });
 
             HashSet<string> seen = new HashSet<string>();
             List<DictEntry> unique = new List<DictEntry>();
-            for (int i = 0; i < matches.Count; i++)
+            foreach (DictEntry entry in matches)
             {
-                DictEntry entry = matches[i];
                 if (seen.Add(entry.Char))
                 {
                     unique.Add(entry);
@@ -578,38 +729,198 @@ namespace T5InputDesktop
                     }
                 }
             }
+
+            lock (cache)
+            {
+                if (buffer.Length <= 2 || cache.Count < 500)
+                {
+                    cache[key] = unique;
+                }
+            }
             return unique;
         }
 
-        public List<AssocEntry> GetAssociations(string leadChar, int limit)
+        public void WarmLookupCache(int maxResults)
+        {
+            for (char a = '1'; a <= '6'; a++)
+            {
+                BaseLookup(a.ToString(), maxResults);
+                for (char b = '1'; b <= '6'; b++)
+                {
+                    BaseLookup(new string(new char[] { a, b }), maxResults);
+                }
+            }
+        }
+
+        // Base ranking plus your own words and the characters you pick often.
+        // Order: exact stroke count first, then your own words, then frequency.
+        public List<DictEntry> LookupAndRank(string buffer, int maxResults)
+        {
+            if (string.IsNullOrEmpty(buffer))
+            {
+                return new List<DictEntry>();
+            }
+
+            List<DictEntry> baseList = BaseLookup(buffer, maxResults);
+            Dictionary<string, int> learned = Settings.Learning ? _learn.CharCounts() : new Dictionary<string, int>();
+            Dictionary<string, DictEntry> pool = new Dictionary<string, DictEntry>();
+            foreach (DictEntry e in baseList)
+            {
+                pool[e.Char] = e;
+            }
+
+            HashSet<string> own = new HashSet<string>();
+            lock (_lock)
+            {
+                foreach (string ch in learned.Keys)
+                {
+                    List<DictEntry> codes;
+                    if (pool.ContainsKey(ch) || !_byChar.TryGetValue(ch, out codes))
+                    {
+                        continue;
+                    }
+                    foreach (DictEntry e in codes)
+                    {
+                        DictEntry current;
+                        if (CodeMatches(e.Code, buffer) && (!pool.TryGetValue(ch, out current) || e.Code.Length == buffer.Length))
+                        {
+                            pool[ch] = e;
+                        }
+                    }
+                }
+                foreach (DictEntry user in _userDict)
+                {
+                    if (!CodeMatches(user.Code, buffer))
+                    {
+                        continue;
+                    }
+                    DictEntry current;
+                    pool.TryGetValue(user.Char, out current);
+                    string jyut = user.Jyutping;
+                    if (string.IsNullOrEmpty(jyut) && current != null)
+                    {
+                        jyut = current.Jyutping;
+                    }
+                    pool[user.Char] = new DictEntry(user.Char, user.Code, current != null ? current.Freq : 0, jyut);
+                    own.Add(user.Char);
+                }
+            }
+
+            List<DictEntry> result = new List<DictEntry>(pool.Values);
+            int targetLen = buffer.Length;
+            result.Sort(delegate(DictEntry a, DictEntry b)
+            {
+                bool aExact = a.Code.Length == targetLen;
+                bool bExact = b.Code.Length == targetLen;
+                bool aOwn = own.Contains(a.Char);
+                bool bOwn = own.Contains(b.Char);
+                if (aExact == bExact && aOwn != bOwn)
+                {
+                    return aOwn ? -1 : 1;
+                }
+                return CompareEntries(a, b, targetLen, Score(a, learned), Score(b, learned));
+            });
+            if (maxResults > 0 && result.Count > maxResults)
+            {
+                result.RemoveRange(maxResults, result.Count - maxResults);
+            }
+            return result;
+        }
+
+        private static int Score(DictEntry e, Dictionary<string, int> learned)
+        {
+            int n;
+            learned.TryGetValue(e.Char, out n);
+            long score = (long)e.Freq + (long)n * LEARN_STEP;
+            return score > int.MaxValue ? int.MaxValue : (int)score;
+        }
+
+        // All stroke codes the dictionary has for one character.
+        public List<DictEntry> EntriesFor(string ch)
+        {
+            lock (_lock)
+            {
+                List<DictEntry> list;
+                return _byChar.TryGetValue(ch ?? string.Empty, out list) ? new List<DictEntry>(list) : new List<DictEntry>();
+            }
+        }
+
+        // `context` is the last one or two characters typed. Each result carries
+        // the part of the context it matched, so Rest is what still needs typing.
+        public List<AssocEntry> GetAssociations(string context, int limit)
         {
             List<AssocEntry> result = new List<AssocEntry>();
-            if (string.IsNullOrEmpty(leadChar))
+            List<string> chars = UnicodeHelper.SplitCodePoints(context);
+            if (chars.Count == 0)
             {
                 return result;
+            }
+            string last = chars[chars.Count - 1];
+            HashSet<string> used = new HashSet<string>();
+
+            if (Settings.Learning)
+            {
+                foreach (string next in _learn.NextChars(last, 3))
+                {
+                    AddAssoc(result, used, new AssocEntry(last + next, 0, "mine"), last, limit);
+                }
             }
 
             lock (_lock)
             {
                 List<AssocEntry> found;
-                if (_assocIndex.TryGetValue(leadChar, out found))
+                if (chars.Count >= 2)
                 {
-                    int take = (limit > 0 && found.Count > limit) ? limit : found.Count;
-                    for (int i = 0; i < take; i++)
+                    string pair = chars[chars.Count - 2] + last;
+                    if (_assocIndex.TryGetValue(pair, out found))
                     {
-                        result.Add(found[i]);
+                        for (int i = 0; i < found.Count && i < 3; i++)
+                        {
+                            AddAssoc(result, used, found[i], pair, limit);
+                        }
+                    }
+                }
+                if (_assocIndex.TryGetValue(last, out found))
+                {
+                    foreach (AssocEntry entry in found)
+                    {
+                        AddAssoc(result, used, entry, last, limit);
                     }
                 }
             }
             return result;
         }
 
-        public void RebuildTrieLocked()
+        private static void AddAssoc(List<AssocEntry> result, HashSet<string> used, AssocEntry source, string lead, int limit)
         {
-            List<DictEntry> combined = new List<DictEntry>(_dictEntries.Count + _userDict.Count);
-            combined.AddRange(_dictEntries);
-            combined.AddRange(_userDict);
-            _trieRoot = BuildTrie(combined);
+            if (result.Count >= limit || source.Word.Length <= lead.Length)
+            {
+                return;
+            }
+            AssocEntry copy = new AssocEntry(source.Word, source.Freq, source.Source);
+            copy.Lead = lead;
+            if (used.Add(copy.Rest))
+            {
+                result.Add(copy);
+            }
+        }
+
+        private void RebuildIndexesLocked()
+        {
+            _trieRoot = BuildTrie(_dictEntries);
+            Dictionary<string, List<DictEntry>> byChar = new Dictionary<string, List<DictEntry>>();
+            foreach (DictEntry e in _dictEntries)
+            {
+                List<DictEntry> list;
+                if (!byChar.TryGetValue(e.Char, out list))
+                {
+                    list = new List<DictEntry>(1);
+                    byChar[e.Char] = list;
+                }
+                list.Add(e);
+            }
+            _byChar = byChar;
+            _lookupCache = new Dictionary<string, List<DictEntry>>();
         }
 
         public void SetDictionaryInMemory(List<DictEntry> entries, Dictionary<string, List<AssocEntry>> assoc, DictMeta meta)
@@ -619,7 +930,7 @@ namespace T5InputDesktop
                 _dictEntries = entries ?? new List<DictEntry>();
                 _assocIndex = assoc ?? new Dictionary<string, List<AssocEntry>>();
                 _meta = meta;
-                RebuildTrieLocked();
+                RebuildIndexesLocked();
             }
         }
 
@@ -627,6 +938,7 @@ namespace T5InputDesktop
         {
             LoadSettings();
             LoadUserDict();
+            _learn.Load();
 
             List<DictEntry> entries = new List<DictEntry>();
             Dictionary<string, List<AssocEntry>> assoc = new Dictionary<string, List<AssocEntry>>();
@@ -702,7 +1014,7 @@ namespace T5InputDesktop
                 _dictEntries = entries;
                 _assocIndex = assoc;
                 _meta = meta;
-                RebuildTrieLocked();
+                RebuildIndexesLocked();
             }
         }
 
@@ -749,15 +1061,18 @@ namespace T5InputDesktop
             WriteFileAtomic(MetaPath, metaJson);
         }
 
-        private static void WriteFileAtomic(string path, string content)
+        internal static void WriteFileAtomic(string path, string content)
         {
             string tmp = path + ".tmp";
             File.WriteAllText(tmp, content, new UTF8Encoding(false));
             if (File.Exists(path))
             {
-                File.Delete(path);
+                File.Replace(tmp, path, null);
             }
-            File.Move(tmp, path);
+            else
+            {
+                File.Move(tmp, path);
+            }
         }
 
         public void LoadUserDict()
@@ -776,8 +1091,7 @@ namespace T5InputDesktop
                             UserWordJson w = raw[i];
                             if (w != null && !string.IsNullOrEmpty(w.@char) && UnicodeHelper.IsValidStrokeCode(w.code))
                             {
-                                int freq = w.freq > 0 ? w.freq : 999;
-                                loaded.Add(new DictEntry(w.@char, w.code, freq, w.jyutping ?? string.Empty));
+                                loaded.Add(new DictEntry(w.@char, w.code, 0, w.jyutping ?? string.Empty));
                             }
                         }
                     }
@@ -791,7 +1105,6 @@ namespace T5InputDesktop
             lock (_lock)
             {
                 _userDict = loaded;
-                RebuildTrieLocked();
             }
         }
 
@@ -823,8 +1136,7 @@ namespace T5InputDesktop
 
             lock (_lock)
             {
-                _userDict.Add(new DictEntry(ch.Trim(), code.Trim(), 999, (jyutping ?? string.Empty).Trim()));
-                RebuildTrieLocked();
+                _userDict.Add(new DictEntry(ch.Trim(), code.Trim(), 0, (jyutping ?? string.Empty).Trim()));
             }
             SaveUserDict();
             return true;
@@ -838,7 +1150,6 @@ namespace T5InputDesktop
                 if (index >= 0 && index < _userDict.Count)
                 {
                     _userDict.RemoveAt(index);
-                    RebuildTrieLocked();
                     removed = true;
                 }
             }
@@ -863,7 +1174,7 @@ namespace T5InputDesktop
                 UserWordJson w = raw[i];
                 if (w != null && !string.IsNullOrEmpty(w.@char) && UnicodeHelper.IsSingleCodePoint(w.@char) && UnicodeHelper.IsValidStrokeCode(w.code))
                 {
-                    imported.Add(new DictEntry(w.@char.Trim(), w.code.Trim(), 500, (w.jyutping ?? string.Empty).Trim()));
+                    imported.Add(new DictEntry(w.@char.Trim(), w.code.Trim(), 0, (w.jyutping ?? string.Empty).Trim()));
                 }
             }
 
@@ -872,7 +1183,6 @@ namespace T5InputDesktop
                 lock (_lock)
                 {
                     _userDict.AddRange(imported);
-                    RebuildTrieLocked();
                 }
                 SaveUserDict();
             }
@@ -918,7 +1228,7 @@ namespace T5InputDesktop
         public bool NeedsWeeklyRefresh()
         {
             DictMeta m = Meta;
-            if (m == null || string.IsNullOrEmpty(m.UpdatedAt) || DictEntryCount == 0)
+            if (m == null || string.IsNullOrEmpty(m.UpdatedAt) || DictEntryCount == 0 || m.FormatVersion < FormatVersion)
             {
                 return true;
             }
@@ -948,7 +1258,7 @@ namespace T5InputDesktop
             }
 
             return string.Format(
-                "{0:N0} 字 / {1:N0} 組編碼 (連自訂 {2} 個)\r\n來源: rime-stroke + rime-cantonese + rime-essay\r\n粵拼覆蓋: {3:N0} 字　關聯字: {4:N0}\r\n更新於: {5}\r\n資料夾: {6}",
+                "{0:N0} 字 / {1:N0} 組編碼 (另加自訂 {2} 個)\r\n來源: rime-stroke + rime-cantonese（粵語字頻）+ rime-essay\r\n粵拼覆蓋: {3:N0} 字　關聯字: {4:N0}\r\n更新於: {5}\r\n資料夾: {6}",
                 m.CharCount,
                 m.EntryCount,
                 UserWordCount,
@@ -964,96 +1274,117 @@ namespace T5InputDesktop
 
             using (HttpClient client = new HttpClient())
             {
-                client.Timeout = TimeSpan.FromSeconds(60);
-                client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "T5InputDesktop/1.0");
+                client.Timeout = TimeSpan.FromSeconds(120);
+                client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "T5InputDesktop/1.1");
 
-                ReportProgress(onProgress, "下載緊 rime-stroke 筆畫字典…");
-                string strokeText = await client.GetStringAsync(STROKE_SOURCE_URL).ConfigureAwait(false);
-                List<KeyValuePair<string, string>> rawEntries = ParseStrokeDict(strokeText);
-                if (rawEntries.Count == 0)
-                {
-                    throw new InvalidDataException("rime-stroke returned no usable entries (format may have changed).");
-                }
+                DictSources src = new DictSources();
+                src.Stroke = await Fetch(client, STROKE_SOURCE_URL, "rime-stroke 筆畫字典", onProgress).ConfigureAwait(false);
+                src.Chars = await Fetch(client, CANTONESE_CHARS_URL, "粵拼", onProgress).ConfigureAwait(false);
+                src.Words = await Fetch(client, CANTONESE_WORDS_URL, "粵語詞組", onProgress).ConfigureAwait(false);
+                src.SpokenFreq = await Fetch(client, CANTO_FREQ_URL, "粵語字頻", onProgress).ConfigureAwait(false);
+                src.WrittenFreq = await Fetch(client, ESSAY_URL, "書面語字頻", onProgress).ConfigureAwait(false);
 
-                Dictionary<string, string> jyutpingMap = new Dictionary<string, string>();
-                try
-                {
-                    ReportProgress(onProgress, "下載緊 rime-cantonese 粵拼…");
-                    string charsText = await client.GetStringAsync(CANTONESE_CHARS_URL).ConfigureAwait(false);
-                    jyutpingMap = ParseCantoneseChars(charsText);
-                }
-                catch (Exception ex)
-                {
-                    ReportProgress(onProgress, "粵拼資料下載失敗：" + ex.Message);
-                }
-
-                List<string> cantoWords = new List<string>();
-                try
-                {
-                    ReportProgress(onProgress, "下載緊 rime-cantonese 粵語詞組…");
-                    string wordsText = await client.GetStringAsync(CANTONESE_WORDS_URL).ConfigureAwait(false);
-                    cantoWords = ParseCantoneseWords(wordsText);
-                }
-                catch (Exception ex)
-                {
-                    ReportProgress(onProgress, "粵語詞組下載失敗：" + ex.Message);
-                }
-
-                Dictionary<string, int> charFreq = new Dictionary<string, int>();
-                List<KeyValuePair<string, int>> essayPhrases = new List<KeyValuePair<string, int>>();
-                try
-                {
-                    ReportProgress(onProgress, "下載緊 rime-essay 真實用字頻率…");
-                    string essayText = await client.GetStringAsync(ESSAY_URL).ConfigureAwait(false);
-                    ParseEssay(essayText, out charFreq, out essayPhrases);
-                }
-                catch (Exception ex)
-                {
-                    ReportProgress(onProgress, "用字頻率下載失敗，將用預設排序：" + ex.Message);
-                }
-
-                ReportProgress(onProgress, "整理緊索引…");
-                List<DictEntry> entries = new List<DictEntry>();
-                HashSet<string> uniqueChars = new HashSet<string>();
-
-                for (int i = 0; i < rawEntries.Count; i++)
-                {
-                    string ch = rawEntries[i].Key;
-                    string code = rawEntries[i].Value;
-                    if (!IsKeptCharacter(ch, jyutpingMap))
-                    {
-                        continue;
-                    }
-                    int freq = 0;
-                    charFreq.TryGetValue(ch, out freq);
-                    string jyut = string.Empty;
-                    jyutpingMap.TryGetValue(ch, out jyut);
-
-                    entries.Add(new DictEntry(ch, code, freq, jyut));
-                    uniqueChars.Add(ch);
-                }
-
-                Dictionary<string, List<AssocEntry>> assoc = BuildAssociationIndex(essayPhrases, cantoWords);
-
-                DictMeta meta = new DictMeta();
-                meta.StrokeSource = "rime-stroke (CNS11643 全字庫)";
-                meta.CantoneseSource = "rime-cantonese (jyut6ping3.chars + .words)";
-                meta.FreqSource = "rime-essay (真實語料用字/用詞頻率)";
-                meta.EntryCount = entries.Count;
-                meta.CharCount = uniqueChars.Count;
-                meta.JyutpingMatched = jyutpingMap.Count;
-                meta.AssocLeadCount = assoc.Count;
-                meta.UpdatedAt = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
-
-                ReportProgress(onProgress, "儲存緊本機字典…");
-                SaveDictionaryToDisk(entries, assoc, meta);
-                SetDictionaryInMemory(entries, assoc, meta);
-
-                ReportProgress(onProgress, string.Format("完成：{0:N0} 個字，{1:N0} 組編碼，{2:N0} 個關聯字",
-                    meta.CharCount, meta.EntryCount, meta.AssocLeadCount));
-
-                return meta;
+                return InstallDictionary(src, onProgress);
             }
+        }
+
+        private static async Task<string> Fetch(HttpClient client, string url, string label, Action<string> onProgress)
+        {
+            ReportProgress(onProgress, "下載緊 " + label + "…");
+            try
+            {
+                return await client.GetStringAsync(url).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                ReportProgress(onProgress, label + "下載失敗：" + ex.Message);
+                return null;
+            }
+        }
+
+        // Parses downloaded text and replaces the cache. A source that is missing
+        // or unreadable (for example a proxy's block page) never overwrites a
+        // dictionary you already have.
+        public DictMeta InstallDictionary(DictSources src, Action<string> onProgress)
+        {
+            ReportProgress(onProgress, "整理緊索引…");
+
+            List<KeyValuePair<string, string>> rawEntries = ParseStrokeDict(src.Stroke);
+            Dictionary<string, List<string>> readings = ParseCantoneseReadings(src.Chars);
+            List<string> listedWords = ParseCantoneseWords(src.Words);
+            Dictionary<string, int> spokenChars;
+            List<KeyValuePair<string, int>> spokenPhrases;
+            ParseEssay(src.SpokenFreq, out spokenChars, out spokenPhrases);
+            Dictionary<string, int> writtenChars;
+            List<KeyValuePair<string, int>> writtenPhrases;
+            ParseEssay(src.WrittenFreq, out writtenChars, out writtenPhrases);
+
+            List<string> missing = new List<string>();
+            if (rawEntries.Count == 0) missing.Add("筆畫字典");
+            if (readings.Count == 0) missing.Add("粵拼");
+            if (listedWords.Count == 0) missing.Add("粵語詞組");
+            if (spokenChars.Count == 0) missing.Add("粵語字頻");
+            if (writtenChars.Count == 0) missing.Add("書面語字頻");
+
+            bool haveOld = DictEntryCount > 0 || File.Exists(EntriesPath);
+            if (rawEntries.Count == 0 || (haveOld && missing.Count > 0))
+            {
+                throw new InvalidDataException("下載唔齊（" + string.Join("、", missing.ToArray()) + "），"
+                    + (haveOld ? "保留原本字典。" : "未能建立字典。"));
+            }
+
+            Dictionary<string, int> charFreq = new Dictionary<string, int>(spokenChars);
+            foreach (KeyValuePair<string, int> kv in writtenChars)
+            {
+                if (!charFreq.ContainsKey(kv.Key))
+                {
+                    charFreq[kv.Key] = kv.Value / WRITTEN_FALLBACK_DIVISOR;
+                }
+            }
+
+            Dictionary<string, int> wordFreq = new Dictionary<string, int>();
+            foreach (KeyValuePair<string, int> p in spokenPhrases)
+            {
+                wordFreq[p.Key] = p.Value;
+            }
+            Dictionary<string, string> jyutpingMap = PickReadings(readings, src.Words, wordFreq);
+
+            List<DictEntry> entries = new List<DictEntry>();
+            HashSet<string> uniqueChars = new HashSet<string>();
+            foreach (KeyValuePair<string, string> raw in rawEntries)
+            {
+                if (!IsKeptCharacter(raw.Key, jyutpingMap))
+                {
+                    continue;
+                }
+                int freq;
+                charFreq.TryGetValue(raw.Key, out freq);
+                string jyut;
+                jyutpingMap.TryGetValue(raw.Key, out jyut);
+                entries.Add(new DictEntry(raw.Key, raw.Value, freq, jyut));
+                uniqueChars.Add(raw.Key);
+            }
+
+            Dictionary<string, List<AssocEntry>> assoc = BuildAssociationIndex(writtenPhrases, spokenPhrases, listedWords, charFreq);
+
+            DictMeta meta = new DictMeta();
+            meta.StrokeSource = "rime-stroke (CNS11643 全字庫)";
+            meta.CantoneseSource = "rime-cantonese (jyut6ping3.chars + .words)";
+            meta.FreqSource = "rime-cantonese essay-cantonese + rime-essay";
+            meta.EntryCount = entries.Count;
+            meta.CharCount = uniqueChars.Count;
+            meta.JyutpingMatched = jyutpingMap.Count;
+            meta.AssocLeadCount = assoc.Count;
+            meta.UpdatedAt = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+            // An incomplete first download is usable but gets retried later.
+            meta.FormatVersion = missing.Count == 0 ? FormatVersion : 0;
+
+            ReportProgress(onProgress, "儲存緊本機字典…");
+            SaveDictionaryToDisk(entries, assoc, meta);
+            SetDictionaryInMemory(entries, assoc, meta);
+
+            ReportProgress(onProgress, string.Format("完成：{0:N0} 個字，{1:N0} 組編碼", meta.CharCount, meta.EntryCount));
+            return meta;
         }
 
         private static void ReportProgress(Action<string> onProgress, string message)

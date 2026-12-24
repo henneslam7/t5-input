@@ -138,6 +138,7 @@ namespace T5InputDesktop
 
                     if (isKeyDown)
                     {
+                        _engine.CapsLockOn = NativeMethods.IsToggledOn(NativeMethods.VK_CAPITAL);
                         bool suppress = _engine.HandleKeyDown(vk, ctrl, alt, win, shift);
                         if (suppress)
                         {

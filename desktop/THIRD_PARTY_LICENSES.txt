@@ -13,7 +13,8 @@ into the executable binary.
 
 2. rime/rime-cantonese
    URL:     https://github.com/rime/rime-cantonese
-   Data:    jyut6ping3.chars.dict.yaml, jyut6ping3.words.dict.yaml
+   Data:    jyut6ping3.chars.dict.yaml, jyut6ping3.words.dict.yaml,
+            essay-cantonese.txt (Cantonese word frequencies)
    License: Creative Commons Attribution 4.0 International (CC-BY-4.0)
             https://creativecommons.org/licenses/by/4.0/
             (Specific mapping components may be licensed under ODbL-1.0:

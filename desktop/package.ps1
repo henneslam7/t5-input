@@ -10,7 +10,7 @@ Set-Location $root
 $releaseRoot = Join-Path $root 'release'
 $stageDir = Join-Path $releaseRoot 'T5Input-Portable'
 $stageDataDir = Join-Path $stageDir 't5-data'
-$zipPath = Join-Path $releaseRoot 'T5Input-Portable-v1.0.zip'
+$zipPath = Join-Path $releaseRoot 'T5Input-Portable-v1.1.zip'
 
 if (Test-Path $stageDir) {
     Remove-Item -Path $stageDir -Recurse -Force

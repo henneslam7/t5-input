@@ -1,12 +1,31 @@
 # T5 筆畫輸入法（T5 Stroke Input）
 
-免費的粵語／繁體中文筆畫輸入法，只用五種筆畫打字。提供 Windows 版（免安裝）及 Chrome 擴充功能。
+免費的粵語／繁體中文筆畫輸入法。只分五種筆畫，識寫就識打。提供 Windows 版（免安裝）及 Chrome 擴充功能。
 
-*A free Cantonese / Traditional Chinese stroke input method. Portable Windows app and Chrome extension.*
+*A free stroke-based input method for Cantonese and Traditional Chinese, with Jyutping hints and next-word suggestions. Available as a portable Windows app and a Chrome extension.*
 
 ☕ **喜歡這個輸入法？[以 PayMe 或 AlipayHK 支持作者](#支持作者--support-the-author)**
 
-<img src="docs/screenshot.png" alt="T5 筆畫輸入法的候選字視窗，顯示粵拼及下一筆" width="360">
+<img src="docs/windows-panel.png" alt="Windows 版候選視窗：打了兩筆後顯示候選字、粵拼及下一筆" width="403">
+
+*Windows 版候選視窗（示意圖）*
+
+<img src="docs/screenshot.png" alt="Chrome 擴充功能的打字視窗，顯示候選字、粵拼及下一筆" width="300">
+
+*Chrome 擴充功能*
+
+## 目錄
+
+- [功能](#功能)
+- [打字方法](#打字方法)
+- [Windows 版](#windows-版)
+- [Chrome 擴充功能](#chrome-擴充功能)
+- [自訂字](#自訂字)
+- [常見問題](#常見問題)
+- [私隱](#私隱)
+- [字典](#字典)
+- [開發者](#開發者)
+- [支持作者](#支持作者--support-the-author)
 
 ## 功能
 
@@ -17,7 +36,7 @@
 | 關聯詞（用數字鍵續打） | ✓ | ✓ |
 | 自訂字、匯入 JSON | ✓ | ✓ |
 | 大小、主題、面板顏色、選字顏色 | ✓ | ✓ |
-| 直接在任何程式打字 | ✓ | — |
+| 直接在其他程式打字 | ✓ | — |
 | 全形標點 | ✓ | — |
 | 標點及 Emoji 選擇器 | ✓ | — |
 
@@ -34,6 +53,8 @@
 | `K` | 乙（折） | `5` |
 | `L` | ＊（不確定的筆畫） | `6` |
 
+Windows 版使用 Numpad 時需開啟 `Num Lock`。
+
 例子：十 = `U` `I`，人 = `O` `J`，大 = `U` `O` `J`，口 = `I` `K` `U`。
 
 ### 常用按鍵
@@ -48,32 +69,37 @@
 | `Esc` | 取消候選字或關聯詞 |
 | 按一下 `Shift` | 切換中／英 |
 | `Caps Lock` 開啟時 | 字母照常輸入英文 |
-| `Alt` + `Shift` + `T` | Windows 版：暫停／啟用。Chrome 版：開啟／關閉浮動視窗 |
-| `Ctrl` + `Enter` | 複製並清空（Chrome 版） |
+| `Alt` + `Shift` + `T` | Windows 版：暫停／啟用。Chrome：開啟／關閉浮動視窗 |
+| `Ctrl` + `Enter` | 複製並清空（Chrome） |
 
 ### 關聯詞
 
-選字後會顯示「關聯」列，按 `1`–`9` 或用滑鼠點選。約 6 秒沒有選擇便會收起。顯示關聯詞時如要輸入數字，請先按 `Esc`，或在設定中關閉「用數字鍵 1–9 選關聯詞」。
+選字後會顯示「關聯」列，按 `1`–`9` 或用滑鼠點選。約 6 秒沒有選擇便會收起。
+
+顯示關聯詞時如要輸入數字，請先按 `Esc`，或在設定中關閉「用數字鍵 1–9 選關聯詞」。
 
 ## Windows 版
 
-### 安裝
+適用於 64 位元的 Windows 10／11。不用安裝，一般使用亦不需要管理員權限。
+
+### 開始使用
 
 1. 在本頁按綠色的 **Code** → **Download ZIP**，然後解壓縮。
-2. 開啟 `desktop` 資料夾，右鍵按 `build.ps1` →「以 PowerShell 執行」。此步驟使用 Windows 內置的編譯器，不必另外安裝工具。
-3. 雙擊 `T5Input.exe`。右下角系統列會出現紅色「中」圖示。第一次執行需要上網下載字典。
+2. 開啟 `desktop` 資料夾，右鍵按 `build.ps1` →「以 PowerShell 執行」（Windows 11 可能要先按「顯示更多選項」）。此步驟使用 Windows 內置的編譯器，不必另外安裝工具。
+3. 視窗關閉後，資料夾內會出現 `T5Input.exe`。雙擊執行。
+4. 右下角系統列會出現紅色「中」圖示。第一次執行需要上網下載字典。
 
 注意：
 
-- 程式沒有數碼簽署，Windows 可能顯示 SmartScreen 警告。確認檔案來自本專案後，可按「其他資訊」→「仍要執行」。
 - 程式使用鍵盤 hook 接收按鍵。在公司電腦使用前，請先向 IT 部門查詢。
-- 如要在「以系統管理員身分執行」的視窗內打字，`T5Input.exe` 亦需以系統管理員身分執行。
+- 程式沒有數碼簽署。如使用由他人分享的 `T5Input.exe`，Windows 可能顯示 SmartScreen 警告。請只執行你信任來源的檔案。
 
-### 使用
+### 系統列圖示
 
-- 左鍵按系統列圖示：切換中／英。
-- 右鍵按系統列圖示：「設定…」、「使用教學」、「立即更新字典」、「重設候選視窗位置」、「退出 T5 輸入法」。
-- 拖曳候選視窗的標題列可固定位置；雙擊標題列回復跟隨游標。
+- **左鍵：** 切換中／英；暫停時則重新啟用。
+- **右鍵：** 「設定…」、「使用教學」、「立即更新字典」、「重設候選視窗位置」、「退出 T5 輸入法」等。
+
+拖曳候選視窗的標題列可固定位置；雙擊標題列回復跟隨游標。
 
 ### 標點及 Emoji
 
@@ -121,25 +147,75 @@
 
 ## 自訂字
 
-開啟「設定」→「自訂字」，輸入一個字，筆畫編碼及粵拼會自動填寫，按「加入」。
+開啟「設定」→「自訂字」，輸入一個字，筆畫編碼及粵拼會自動填寫，按「加入」。字典沒有的字，請自行輸入編碼。
+
+亦可匯入 JSON 檔案。編碼以 `1` 至 `5` 代表一、丨、丿、丶、乙，`jyutping` 可省略：
+
+```json
+[
+  { "char": "十", "code": "12", "jyutping": "sap6" }
+]
+```
 
 ## 常見問題
 
-- **沒有候選字，或顯示「尚未載入字典」：** 連接網絡後，到「設定」→「字典」按「更新字典」。
-- **Chrome 顯示找不到資訊清單：** 選錯了資料夾。請選擇直接包含 `manifest.json` 的那一層。
-- **字母沒有變成筆畫：** 檢查 `Caps Lock` 是否開啟，以及是否處於「中」模式。
+**沒有候選字，或顯示「尚未載入字典」**
+連接網絡後，到「設定」→「字典」按「更新字典」。
+
+**字母沒有變成筆畫**
+檢查 `Caps Lock` 是否開啟、是否處於「中」模式，以及 Windows 版是否已暫停（`Alt` + `Shift` + `T`）。
+
+**同時使用 Windows 版和 Chrome 擴充功能時，擴充功能收不到筆畫**
+Windows 版會先接收按鍵。使用擴充功能前，請按 `Alt` + `Shift` + `T` 暫停 Windows 版。
+
+**Windows 版無法在某些視窗打字**
+如該視窗以系統管理員身分執行，`T5Input.exe` 亦需以系統管理員身分執行。
+
+**執行 `build.ps1` 後沒有出現 `T5Input.exe`**
+在 `desktop` 資料夾開啟 PowerShell，執行 `.\build.ps1`，查看錯誤訊息。
+
+**Chrome 顯示找不到資訊清單**
+選錯了資料夾。請選擇直接包含 `manifest.json` 的那一層。
+
+**Chrome 的 `Alt` + `Shift` + `T` 沒有反應**
+到 `chrome://extensions/shortcuts` 檢查或重新設定快速鍵。如 Windows 版正在執行，這組按鍵會由 Windows 版使用。
 
 ## 私隱
 
-學習記錄只儲存在你的電腦或瀏覽器，不會上載。程式只會連線到 `raw.githubusercontent.com` 下載字典。
+- 學習記錄只儲存在你的電腦（`t5-data\learned.tsv`）或瀏覽器，不會上載。可在設定中關閉或清除。
+- 程式只會連線到 `raw.githubusercontent.com` 下載字典。
 
-## 字典來源
+## 字典
 
-字典在執行時下載，來自以下開源專案。詳情見 [`THIRD_PARTY_LICENSES.txt`](desktop/THIRD_PARTY_LICENSES.txt)。
+字典在執行時下載，不包含在原始碼內。超過 7 天會自動更新；如下載不完整，會保留原有字典。
+
+來源為以下開源專案，詳情見 [`THIRD_PARTY_LICENSES.txt`](desktop/THIRD_PARTY_LICENSES.txt)：
 
 - [rime-stroke](https://github.com/rime/rime-stroke)（LGPL-3.0）
 - [rime-cantonese](https://github.com/rime/rime-cantonese)（CC BY 4.0）
 - [rime-essay](https://github.com/rime/rime-essay)（LGPL-3.0）
+
+## 開發者
+
+| 位置 | 內容 |
+| --- | --- |
+| `desktop/` | Windows 版（C#，WinForms） |
+| 最外層資料夾 | Chrome 擴充功能（Manifest V3，不需 build） |
+| `docs/` | 本頁使用的圖片 |
+
+在 `desktop` 資料夾的 PowerShell 執行：
+
+```powershell
+# 編譯
+.\build.ps1
+
+# 自我測試，結果寫入 test.log
+Start-Process .\T5Input.exe -ArgumentList '--self-test','test.log' -Wait
+
+# 製作附有字典的免安裝 ZIP（輸出到 release 資料夾）
+Start-Process .\T5Input.exe -ArgumentList '--download-dict' -Wait
+.\package.ps1
+```
 
 ## 支持作者 / Support the author
 

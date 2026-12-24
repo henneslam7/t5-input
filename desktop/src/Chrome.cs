@@ -146,79 +146,97 @@ namespace T5InputDesktop
     // Replaces the standard Windows message box.
     public class ThemedDialog : Form
     {
+        private readonly Font _font;
+
         public ThemedDialog(AppSettings settings, string message, string yesText, string noText)
         {
             Theme t = Theme.Chrome(settings);
-            SuspendLayout();
 
+            IntPtr fg = NativeMethods.GetForegroundWindow();
+            float scale = fg != IntPtr.Zero ? NativeMethods.GetMonitorDpiScaleForWindow(fg) : 1.0f;
+            if (scale < 0.75f) scale = 1.0f;
+
+            _font = new Font("Microsoft JhengHei UI", 13.5f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+
+            AutoScaleMode = AutoScaleMode.None;
             Text = "T5 筆畫輸入法";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             BackColor = t.Surface;
             ForeColor = t.Text;
-            Font = new Font("Microsoft JhengHei UI", 10f);
+            Font = _font;
 
-            // Measured at the real DPI, then stored in 96-DPI units like the rest.
-            float scale;
-            Size measured;
-            using (Graphics g = CreateGraphics())
-            {
-                scale = g.DpiX / 96f;
-                measured = TextRenderer.MeasureText(g, message, Font, new Size((int)(324 * scale), int.MaxValue),
-                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
-            }
-            int textH = Math.Max(24, (int)Math.Ceiling(measured.Height / scale) + 6);
-            ClientSize = new Size(360, textH + 90);
+            int pad = (int)Math.Round(18 * scale);
+            int dlgW = (int)Math.Round(360 * scale);
+            int textW = dlgW - pad * 2;
+
+            Size measured = TextRenderer.MeasureText(message, _font, new Size(textW, int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            int textH = Math.Max((int)Math.Round(24 * scale), measured.Height + (int)Math.Round(8 * scale));
+            int btnW = (int)Math.Round(96 * scale);
+            int btnH = (int)Math.Round(32 * scale);
+            int stripeH = (int)Math.Round(3 * scale);
+            int topY = (int)Math.Round(22 * scale);
+            int btnY = topY + textH + (int)Math.Round(18 * scale);
+            ClientSize = new Size(dlgW, btnY + btnH + pad);
 
             Panel stripe = new Panel();
             stripe.BackColor = t.Mark;
             stripe.Location = new Point(0, 0);
-            stripe.Size = new Size(360, 3);
+            stripe.Size = new Size(dlgW, stripeH);
             Controls.Add(stripe);
 
             Label label = new Label();
             label.Text = message;
+            label.Font = _font;
             label.UseMnemonic = false;
-            label.Location = new Point(18, 22);
-            label.Size = new Size(324, textH);
+            label.Location = new Point(pad, topY);
+            label.Size = new Size(textW, textH);
             Controls.Add(label);
 
-            int y = textH + 40;
+            int rightX = dlgW - pad - btnW;
+            int leftX = rightX - (int)Math.Round(10 * scale) - btnW;
             bool question = noText != null;
-            Button yes = MakeButton(yesText, question ? 140 : 246, y, t, !question);
+            Button yes = MakeButton(yesText, question ? leftX : rightX, btnY, btnW, btnH, t, !question);
             yes.DialogResult = DialogResult.Yes;
             Button safe = yes;
             if (question)
             {
                 // The answer that changes nothing is the default.
-                Button no = MakeButton(noText, 246, y, t, true);
+                Button no = MakeButton(noText, rightX, btnY, btnW, btnH, t, true);
                 no.DialogResult = DialogResult.No;
                 safe = no;
             }
             AcceptButton = safe;
             CancelButton = safe;
             ActiveControl = safe;
-
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            ResumeLayout(false);
         }
 
-        private Button MakeButton(string text, int x, int y, Theme t, bool primary)
+        private Button MakeButton(string text, int x, int y, int w, int h, Theme t, bool primary)
         {
             Button b = new Button();
             b.Text = text;
+            b.Font = _font;
             b.UseMnemonic = false;
             b.FlatStyle = FlatStyle.Flat;
             b.Location = new Point(x, y);
-            b.Size = new Size(96, 32);
+            b.Size = new Size(w, h);
             b.BackColor = primary ? t.Accent : t.Chip;
             b.ForeColor = primary ? t.OnAccent : t.Text;
             b.FlatAppearance.BorderColor = primary ? t.Accent : t.ChipBorder;
             b.FlatAppearance.MouseOverBackColor = primary ? t.Accent : t.Hover;
             Controls.Add(b);
             return b;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _font != null)
+            {
+                _font.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         public static void Tell(IWin32Window owner, AppSettings settings, string message)

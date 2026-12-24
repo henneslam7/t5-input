@@ -44,6 +44,9 @@ namespace T5InputDesktop
         private Font _numFont;
         private Font _footerFont;
         private Font _relatedFont;
+        private Font _relatedLabelFont;
+        private Font _relatedNumFont;
+        private Font _relatedEscFont;
         private Font _labelFont;
         private Font _nextFont;
 
@@ -104,17 +107,17 @@ namespace T5InputDesktop
             int pageOffset = _engine.PageOffset;
             int pageCount = Math.Min(InputEngine.PageSize, Math.Max(0, cands.Count - pageOffset));
 
-            int headerH = S(28);
-            int footerH = S(20);
-            int cardW = S(50);
-            int cardH = S(ShowNext ? 74 : 58);
+            int headerH = S(23);
+            int footerH = S(17);
+            int cardW = S(41);
+            int cardH = S(ShowNext ? 58 : 45);
             int gap = S(3);
-            int pad = S(6);
+            int pad = S(5);
 
-            int minW = S(300);
+            int minW = S(260);
             if (showFooter)
             {
-                minW = Math.Max(minW, Measure(g, FooterText, _footerFont).Width + S(16));
+                minW = Math.Max(minW, Measure(g, FooterText, _footerFont).Width + S(14));
             }
 
             int contentW = pageCount > 0 ? pageCount * cardW + (pageCount - 1) * gap : minW - pad * 2;
@@ -134,9 +137,9 @@ namespace T5InputDesktop
 
             if (_engine.IsPickerOpen)
             {
-                int tabH = headerH - S(6);
-                TabPunctBounds = new Rectangle(S(6), S(3), Measure(g, "標點", _labelFont).Width + S(16), tabH);
-                TabEmojiBounds = new Rectangle(TabPunctBounds.Right + S(4), S(3), Measure(g, "Emoji", _labelFont).Width + S(16), tabH);
+                int tabH = headerH - S(4);
+                TabPunctBounds = new Rectangle(S(6), S(2), Measure(g, "標點", _labelFont).Width + S(12), tabH);
+                TabEmojiBounds = new Rectangle(TabPunctBounds.Right + S(4), S(2), Measure(g, "Emoji", _labelFont).Width + S(12), tabH);
             }
             return new Size(totalW, totalH);
         }
@@ -149,11 +152,11 @@ namespace T5InputDesktop
             int rowH = S(32);
             int gap = S(4);
 
-            _relatedLabelWidth = Measure(g, "關聯", _labelFont).Width + S(6);
+            _relatedLabelWidth = Measure(g, "關聯", _relatedLabelFont).Width + S(6);
             int x = pad + _relatedLabelWidth;
             for (int i = 0; i < words.Count; i++)
             {
-                int numW = numbers ? Measure(g, (i + 1).ToString(), _numFont).Width + S(3) : 0;
+                int numW = numbers ? Measure(g, (i + 1).ToString(), _relatedNumFont).Width + S(3) : 0;
                 int textW = Measure(g, words[i].Rest, _relatedFont).Width;
                 HitItem item = new HitItem();
                 item.Bounds = new Rectangle(x, pad, Math.Max(S(38), S(7) + numW + textW + S(8)), rowH);
@@ -164,7 +167,7 @@ namespace T5InputDesktop
                 x += item.Bounds.Width + gap;
             }
 
-            _escWidth = Measure(g, "Esc", _codeFont).Width + S(4);
+            _escWidth = Measure(g, "Esc", _relatedEscFont).Width + S(4);
             Size size = new Size(x + _escWidth + S(7), rowH + pad * 2);
             HeaderBounds = new Rectangle(0, 0, size.Width, size.Height);
             return size;
@@ -200,7 +203,7 @@ namespace T5InputDesktop
 
         private void PaintComposing(Graphics g, Theme t, Size size, int hover)
         {
-            int headerH = S(28);
+            int headerH = S(23);
             using (SolidBrush b = new SolidBrush(t.Header))
             {
                 g.FillRectangle(b, 0, 0, size.Width, headerH);
@@ -219,7 +222,7 @@ namespace T5InputDesktop
                     Math.Min(cands.Count, _engine.PageOffset + InputEngine.PageSize), cands.Count);
                 info = picker ? range : info + "   " + range;
             }
-            Text(g, info, _codeFont, new Rectangle(size.Width / 2, 0, size.Width / 2 - S(8), headerH), t.Muted, TextFormatFlags.Right);
+            Text(g, info, _codeFont, new Rectangle(size.Width / 2, 0, size.Width / 2 - S(7), headerH), t.Muted, TextFormatFlags.Right);
 
             if (picker)
             {
@@ -229,13 +232,13 @@ namespace T5InputDesktop
             else
             {
                 Text(g, InputEngine.FormatStrokeIcons(_engine.InputBuffer), _strokeFont,
-                    new Rectangle(S(8), 0, size.Width * 2 / 3, headerH), t.Text, TextFormatFlags.Left);
+                    new Rectangle(S(7), 0, size.Width * 2 / 3, headerH), t.Text, TextFormatFlags.Left);
             }
 
             if (cands.Count == 0)
             {
                 string empty = _dict.DictEntryCount == 0 ? "尚未載入字典 — 請到系統列設定下載" : "沒有相符的字，按 Backspace 修改";
-                Text(g, empty, _labelFont, new Rectangle(S(6), headerH, size.Width - S(12), S(70)), t.Muted, TextFormatFlags.HorizontalCenter);
+                Text(g, empty, _labelFont, new Rectangle(S(6), headerH, size.Width - S(12), S(54)), t.Muted, TextFormatFlags.HorizontalCenter);
             }
             else
             {
@@ -247,13 +250,13 @@ namespace T5InputDesktop
 
             if (_dict.Settings.ShowKeyGuide)
             {
-                int footerH = S(20);
+                int footerH = S(17);
                 int y = size.Height - footerH;
                 using (SolidBrush b = new SolidBrush(t.Header))
                 {
                     g.FillRectangle(b, 0, y, size.Width, footerH);
                 }
-                Text(g, FooterText, _footerFont, new Rectangle(S(6), y, size.Width - S(12), footerH), t.Muted, TextFormatFlags.HorizontalCenter);
+                Text(g, FooterText, _footerFont, new Rectangle(S(5), y, size.Width - S(10), footerH), t.Muted, TextFormatFlags.HorizontalCenter);
             }
         }
 
@@ -263,7 +266,7 @@ namespace T5InputDesktop
             bool selected = hit.Index == _engine.SelectionIndex;
             if (selected || hover == hit.Index)
             {
-                using (GraphicsPath path = RoundedRect(r, S(5)))
+                using (GraphicsPath path = RoundedRect(r, S(4)))
                 using (SolidBrush b = new SolidBrush(selected ? t.Accent : t.Hover))
                 {
                     g.FillPath(b, path);
@@ -276,12 +279,16 @@ namespace T5InputDesktop
             Color main = selected ? t.OnAccent : t.Text;
             Color sub = selected ? t.OnAccent : t.Muted;
 
-            Text(g, (slot + 1).ToString(), _numFont, new Rectangle(r.Left + S(4), r.Top + S(1), S(12), S(13)), sub, TextFormatFlags.Left);
+            Text(g, (slot + 1).ToString(), _numFont, new Rectangle(r.Left + S(3), r.Top + S(1), S(11), S(11)), sub, TextFormatFlags.Left);
+            bool plainPicker = !ShowNext && string.IsNullOrEmpty(entry.Jyutping);
+            Rectangle charRect = plainPicker
+                ? new Rectangle(r.Left, r.Top + S(8), r.Width, r.Height - S(11))
+                : new Rectangle(r.Left, r.Top + S(7), r.Width, S(25));
             Text(g, entry.Char, _engine.IsEmojiMode ? _emojiFont : _charFont,
-                new Rectangle(r.Left, r.Top + S(9), r.Width, S(32)), main, TextFormatFlags.HorizontalCenter);
+                charRect, main, TextFormatFlags.HorizontalCenter);
             if (!string.IsNullOrEmpty(entry.Jyutping))
             {
-                Text(g, entry.Jyutping, _jyutFont, new Rectangle(r.Left, r.Top + S(41), r.Width, S(15)), sub, TextFormatFlags.HorizontalCenter);
+                Text(g, entry.Jyutping, _jyutFont, new Rectangle(r.Left, r.Top + S(32), r.Width, S(12)), sub, TextFormatFlags.HorizontalCenter);
             }
 
             if (!ShowNext)
@@ -289,7 +296,7 @@ namespace T5InputDesktop
                 return;
             }
             int typed = _engine.InputBuffer.Length;
-            Rectangle box = new Rectangle(r.Left + (r.Width - S(20)) / 2, r.Top + S(57), S(20), S(15));
+            Rectangle box = new Rectangle(r.Left + (r.Width - S(16)) / 2, r.Top + S(44), S(16), S(12));
             if (entry.Code.Length > typed)
             {
                 using (GraphicsPath path = RoundedRect(box, S(3)))
@@ -304,7 +311,7 @@ namespace T5InputDesktop
                 // All strokes of this character have been typed.
                 using (SolidBrush b = new SolidBrush(selected ? t.OnAccent : t.Mark))
                 {
-                    g.FillEllipse(b, r.Left + r.Width / 2 - S(3), r.Top + S(61), S(6), S(6));
+                    g.FillEllipse(b, r.Left + r.Width / 2 - S(2), r.Top + S(48), S(5), S(5));
                 }
             }
         }
@@ -338,7 +345,7 @@ namespace T5InputDesktop
 
         private void PaintRelated(Graphics g, Theme t, Size size, int hover)
         {
-            Text(g, "關聯", _labelFont, new Rectangle(S(7), 0, _relatedLabelWidth, size.Height), t.Muted, TextFormatFlags.Left);
+            Text(g, "關聯", _relatedLabelFont, new Rectangle(S(7), 0, _relatedLabelWidth, size.Height), t.Muted, TextFormatFlags.Left);
             List<AssocEntry> words = _engine.RelatedWords;
             for (int i = 0; i < Hits.Count; i++)
             {
@@ -365,13 +372,13 @@ namespace T5InputDesktop
                 }
                 if (hit.NumWidth > 0)
                 {
-                    Text(g, (i + 1).ToString(), _numFont, new Rectangle(r.Left + S(6), r.Top, hit.NumWidth, r.Height), t.Muted, TextFormatFlags.Left);
+                    Text(g, (i + 1).ToString(), _relatedNumFont, new Rectangle(r.Left + S(6), r.Top, hit.NumWidth, r.Height), t.Muted, TextFormatFlags.Left);
                 }
                 int textX = r.Left + S(7) + hit.NumWidth;
                 Text(g, entry.Rest, _relatedFont, new Rectangle(textX, r.Top, r.Right - textX - S(3), r.Height),
                     entry.Source == "essay" ? t.Muted : t.Text, TextFormatFlags.Left);
             }
-            Text(g, "Esc", _codeFont, new Rectangle(size.Width - _escWidth - S(6), 0, _escWidth, size.Height), t.Muted, TextFormatFlags.Right);
+            Text(g, "Esc", _relatedEscFont, new Rectangle(size.Width - _escWidth - S(6), 0, _escWidth, size.Height), t.Muted, TextFormatFlags.Right);
         }
 
         private static GraphicsPath RoundedRect(Rectangle r, int radius)
@@ -393,16 +400,19 @@ namespace T5InputDesktop
                 return;
             }
             Dispose();
-            _strokeFont = MakeFont("Microsoft JhengHei UI", 19f, FontStyle.Bold);
-            _codeFont = MakeFont("Consolas", 13f, FontStyle.Regular);
-            _charFont = MakeFont("Microsoft JhengHei UI", 27f, FontStyle.Regular);
-            _emojiFont = MakeFont("Segoe UI Emoji", 23f, FontStyle.Regular);
-            _jyutFont = MakeFont("Segoe UI", 12f, FontStyle.Regular);
-            _numFont = MakeFont("Consolas", 11.5f, FontStyle.Bold);
-            _footerFont = MakeFont("Microsoft JhengHei UI", 12f, FontStyle.Regular);
+            _strokeFont = MakeFont("Microsoft JhengHei UI", 16f, FontStyle.Bold);
+            _codeFont = MakeFont("Consolas", 11f, FontStyle.Regular);
+            _charFont = MakeFont("Microsoft JhengHei UI", 21f, FontStyle.Regular);
+            _emojiFont = MakeFont("Segoe UI Emoji", 18.5f, FontStyle.Regular);
+            _jyutFont = MakeFont("Segoe UI", 10f, FontStyle.Regular);
+            _numFont = MakeFont("Consolas", 9.5f, FontStyle.Bold);
+            _footerFont = MakeFont("Microsoft JhengHei UI", 10f, FontStyle.Regular);
             _relatedFont = MakeFont("Microsoft JhengHei UI", 18f, FontStyle.Regular);
-            _labelFont = MakeFont("Microsoft JhengHei UI", 13f, FontStyle.Bold);
-            _nextFont = MakeFont("Microsoft JhengHei UI", 11.5f, FontStyle.Bold);
+            _relatedLabelFont = MakeFont("Microsoft JhengHei UI", 13f, FontStyle.Bold);
+            _relatedNumFont = MakeFont("Consolas", 11.5f, FontStyle.Bold);
+            _relatedEscFont = MakeFont("Consolas", 13f, FontStyle.Regular);
+            _labelFont = MakeFont("Microsoft JhengHei UI", 11f, FontStyle.Bold);
+            _nextFont = MakeFont("Microsoft JhengHei UI", 9.5f, FontStyle.Bold);
             _fontScale = _scale;
         }
 
@@ -413,7 +423,7 @@ namespace T5InputDesktop
 
         public void Dispose()
         {
-            Font[] fonts = new Font[] { _strokeFont, _codeFont, _charFont, _emojiFont, _jyutFont, _numFont, _footerFont, _relatedFont, _labelFont, _nextFont };
+            Font[] fonts = new Font[] { _strokeFont, _codeFont, _charFont, _emojiFont, _jyutFont, _numFont, _footerFont, _relatedFont, _relatedLabelFont, _relatedNumFont, _relatedEscFont, _labelFont, _nextFont };
             foreach (Font f in fonts)
             {
                 if (f != null) f.Dispose();

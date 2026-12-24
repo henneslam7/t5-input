@@ -6,90 +6,131 @@ using System.Windows.Forms;
 
 namespace T5InputDesktop
 {
-    // First-run practice window. You type into it with the real input method.
+    // Practice window opened on demand from the tray menu. You type into it with the real input method.
     public class GuideForm : Form
     {
         private static readonly string[] Targets = new string[] { "十", "人", "口", "大", "我" };
 
         private readonly DictManager _dict;
+        private readonly float _dpiScale;
+        private readonly Font _uiFont;
+        private readonly Font _targetFont;
+        private readonly Font _boxFont;
+        private readonly Label _intro;
         private readonly Label _target;
         private readonly Label _hint;
         private readonly TextBox _box;
         private readonly Button _closeBtn;
         private readonly Timer _refresh;
+        private bool _layoutReady = false;
         private int _step = 0;
 
         public GuideForm(DictManager dict)
         {
             _dict = dict;
             Theme t = Theme.Resolve(dict.Settings);
-            SuspendLayout();
 
+            IntPtr fg = NativeMethods.GetForegroundWindow();
+            _dpiScale = fg != IntPtr.Zero ? NativeMethods.GetMonitorDpiScaleForWindow(fg) : 1.0f;
+            if (_dpiScale < 0.75f) _dpiScale = 1.0f;
+
+            _uiFont = new Font("Microsoft JhengHei UI", 13.5f * _dpiScale, FontStyle.Regular, GraphicsUnit.Pixel);
+            _targetFont = new Font("Microsoft JhengHei UI", 32.0f * _dpiScale, FontStyle.Bold, GraphicsUnit.Pixel);
+            _boxFont = new Font("Microsoft JhengHei UI", 22.0f * _dpiScale, FontStyle.Regular, GraphicsUnit.Pixel);
+
+            AutoScaleMode = AutoScaleMode.None;
             Text = "T5 筆畫輸入法 — 使用教學";
             StartPosition = FormStartPosition.CenterScreen;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ClientSize = new Size(480, 440);
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MaximizeBox = true;
+            MinimizeBox = true;
             BackColor = t.Surface;
             ForeColor = t.Text;
-            Font = new Font("Microsoft JhengHei UI", 10f);
+            Font = _uiFont;
 
-            Label intro = new Label();
-            intro.Text = "按書寫筆順輸入，只分五種筆畫：\r\n\r\n"
+            _intro = new Label();
+            _intro.Font = _uiFont;
+            _intro.Text = "按書寫筆順輸入，只分五種筆畫：\r\n\r\n"
                 + "U = 一 橫　　I = 丨 直　　O = 丿 撇\r\n"
                 + "J = 丶 點/捺　K = 乙 折　　L = ＊ 不確定\r\n\r\n"
                 + "不必打完：看到要的字，按 Space 或數字鍵。\r\n"
                 + "按一下 Shift 切換中英；Alt+Shift+T 暫停。";
-            intro.Location = new Point(20, 16);
-            intro.Size = new Size(440, 150);
-            Controls.Add(intro);
+            Controls.Add(_intro);
 
             _target = new Label();
-            _target.Font = new Font("Microsoft JhengHei UI", 26f, FontStyle.Bold);
-            _target.Location = new Point(20, 176);
-            _target.Size = new Size(440, 58);
+            _target.Font = _targetFont;
             Controls.Add(_target);
 
             _hint = new Label();
+            _hint.Font = _uiFont;
             _hint.ForeColor = t.Muted;
-            _hint.Location = new Point(20, 240);
-            _hint.Size = new Size(440, 66);
             Controls.Add(_hint);
 
             _box = new TextBox();
-            _box.Font = new Font("Microsoft JhengHei UI", 18f);
+            _box.Font = _boxFont;
             _box.BackColor = t.Field;
             _box.ForeColor = t.Text;
             _box.BorderStyle = BorderStyle.FixedSingle;
-            _box.Location = new Point(20, 314);
-            _box.Size = new Size(440, 40);
             _box.TextChanged += HandleTextChanged;
             Controls.Add(_box);
 
             _closeBtn = new Button();
             _closeBtn.Text = "略過";
+            _closeBtn.Font = _uiFont;
             _closeBtn.FlatStyle = FlatStyle.Flat;
             _closeBtn.BackColor = t.Chip;
             _closeBtn.ForeColor = t.Text;
             _closeBtn.FlatAppearance.BorderColor = t.ChipBorder;
-            _closeBtn.Location = new Point(360, 386);
-            _closeBtn.Size = new Size(100, 34);
             _closeBtn.Click += delegate(object s, EventArgs e) { Close(); };
             Controls.Add(_closeBtn);
 
-            // The dictionary may still be downloading on first run.
             _refresh = new Timer();
             _refresh.Interval = 1000;
             _refresh.Tick += delegate(object s, EventArgs e) { ShowStep(); };
             _refresh.Start();
 
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            ResumeLayout(false);
+            MinimumSize = new Size(S(420), S(390));
+            ClientSize = new Size(S(480), S(430));
+            _layoutReady = true;
+            LayoutAll();
 
             ShowStep();
             Shown += delegate(object s, EventArgs e) { _box.Focus(); };
+        }
+
+        private int S(int dip)
+        {
+            return Math.Max(1, (int)Math.Round(dip * _dpiScale));
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (_layoutReady && WindowState != FormWindowState.Minimized)
+            {
+                LayoutAll();
+            }
+        }
+
+        private void LayoutAll()
+        {
+            int pad = S(20);
+            int innerW = Math.Max(S(260), ClientSize.Width - pad * 2);
+            int y = S(16);
+
+            _intro.SetBounds(pad, y, innerW, S(148));
+            y = _intro.Bottom + S(10);
+
+            _target.SetBounds(pad, y, innerW, S(54));
+            y = _target.Bottom + S(6);
+
+            _hint.SetBounds(pad, y, innerW, S(64));
+            y = _hint.Bottom + S(8);
+
+            _box.SetBounds(pad, y, innerW, S(42));
+            int btnW = S(104);
+            int btnH = S(34);
+            _closeBtn.SetBounds(pad + innerW - btnW, ClientSize.Height - pad - btnH, btnW, btnH);
         }
 
         private void HandleTextChanged(object sender, EventArgs e)
@@ -97,7 +138,6 @@ namespace T5InputDesktop
             if (_step < Targets.Length && _box.Text.Contains(Targets[_step]))
             {
                 _step++;
-                // Clearing inside TextChanged is deferred so the input finishes first.
                 BeginInvoke(new Action(delegate
                 {
                     _box.Clear();
@@ -160,6 +200,9 @@ namespace T5InputDesktop
             if (disposing)
             {
                 _refresh.Dispose();
+                if (_uiFont != null) _uiFont.Dispose();
+                if (_targetFont != null) _targetFont.Dispose();
+                if (_boxFont != null) _boxFont.Dispose();
             }
             base.Dispose(disposing);
         }

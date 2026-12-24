@@ -186,13 +186,6 @@ namespace T5InputDesktop
                 }
             };
             _housekeepingTimer.Start();
-
-            if (!_dict.Settings.GuideSeen)
-            {
-                _dict.Settings.GuideSeen = true;
-                _dict.SaveSettings();
-                OpenGuide();
-            }
         }
 
         private void WarmCache()

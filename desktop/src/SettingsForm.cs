@@ -9,10 +9,6 @@ namespace T5InputDesktop
 {
     public class SettingsForm : Form
     {
-        private const int FormW = 460;
-        private const int Pad = 16;
-        private const int InnerW = FormW - Pad * 2;
-
         private readonly DictManager _dict;
         private readonly Action _onRefreshRequested;
         private readonly Func<bool> _isRefreshing;
@@ -20,23 +16,66 @@ namespace T5InputDesktop
 
         private readonly List<Button> _tabs = new List<Button>();
         private readonly List<Panel> _pages = new List<Panel>();
-        // Each segmented or swatch button knows how to tell whether it is the one in use.
         private readonly Dictionary<Button, Func<bool>> _choices = new Dictionary<Button, Func<bool>>();
         private readonly Dictionary<Button, Color> _swatches = new Dictionary<Button, Color>();
+
+        private readonly List<Button> _sizeButtons = new List<Button>();
+        private readonly List<Button> _themeButtons = new List<Button>();
+        private readonly List<Button> _panelSwatchButtons = new List<Button>();
+        private readonly List<Button> _accentSwatchButtons = new List<Button>();
+        private readonly List<Label> _keyLeftLabels = new List<Label>();
+        private readonly List<Label> _keyRightLabels = new List<Label>();
+
+        private float _dpiScale = 1.0f;
+        private Font _uiFont;
+        private Font _boldFont;
+        private bool _layoutReady = false;
+        private bool _inLayout = false;
         private int _page = 0;
 
-        private Label _metaLabel;
-        private Button _refreshBtn;
+        private Button _closeBtn;
         private Label _progressLabel;
+
+        // Page 0: Look
+        private PictureBox _preview;
+        private Label _sizeLbl;
+        private Label _themeLbl;
+        private Label _panelLbl;
+        private Label _accentLbl;
+        private Button _morePanelBtn;
+        private Button _accentDefaultBtn;
+        private Button _moreAccentBtn;
+        private CheckBox _nextStrokeCheck;
+        private CheckBox _keyGuideCheck;
+
+        // Page 1: Typing
+        private CheckBox _relatedNumCheck;
+        private Label _relatedHintLbl;
+        private CheckBox _punctCheck;
+        private CheckBox _learnCheck;
+        private Label _learnHintLbl;
+        private Button _clearLearnBtn;
+        private Label _keysTitleLbl;
+
+        // Page 2: Words
+        private Label _charLbl;
+        private Label _codeLbl;
+        private Label _jyutLbl;
         private TextBox _charBox;
         private TextBox _codeBox;
         private TextBox _jyutBox;
+        private Button _addBtn;
         private ListBox _userList;
         private Label _emptyHint;
         private Button _removeBtn;
-        private PictureBox _preview;
-        private CheckBox _keyGuideCheck;
-        private CheckBox _punctCheck;
+        private Button _importBtn;
+
+        // Page 3: Dictionary
+        private Label _dictTitleLbl;
+        private Label _metaLabel;
+        private Button _refreshBtn;
+        private Label _dictHintLbl;
+
         private InputEngine _previewEngine;
         private CandidateRenderer _previewRenderer;
 
@@ -58,24 +97,71 @@ namespace T5InputDesktop
             _onRefreshRequested = onRefreshRequested;
             _isRefreshing = isRefreshing;
 
+            _dpiScale = ResolveDpiScale();
+            _uiFont = new Font("Microsoft JhengHei UI", 13.0f * _dpiScale, FontStyle.Regular, GraphicsUnit.Pixel);
+            _boldFont = new Font("Microsoft JhengHei UI", 13.0f * _dpiScale, FontStyle.Bold, GraphicsUnit.Pixel);
+
+            AutoScaleMode = AutoScaleMode.None;
             SuspendLayout();
             BuildUi();
-            // Positions above are for 96 DPI; scale them on larger displays.
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
+            _layoutReady = true;
             ResumeLayout(false);
+
+            Rectangle wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+            int initW = Math.Min(S(540), Math.Max(S(420), wa.Width - S(40)));
+            int initH = Math.Min(S(540), Math.Max(S(420), wa.Height - S(40)));
+            MinimumSize = new Size(Math.Min(S(460), wa.Width - S(20)), Math.Min(S(440), wa.Height - S(20)));
+            ClientSize = new Size(initW, initH);
+
+            LayoutAll();
             ShowPage(0);
             RefreshView();
         }
 
-        protected override void OnLoad(EventArgs e)
+        private int S(int dip)
         {
-            base.OnLoad(e);
-            int tallest = Screen.FromControl(this).WorkingArea.Height - 20;
-            if (Height > tallest)
+            return Math.Max(1, (int)Math.Round(dip * _dpiScale));
+        }
+
+        private float ResolveDpiScale()
+        {
+            IntPtr fg = NativeMethods.GetForegroundWindow();
+            if (fg != IntPtr.Zero)
             {
-                Height = tallest;
-                Top = Screen.FromControl(this).WorkingArea.Top + 10;
+                float s = NativeMethods.GetMonitorDpiScaleForWindow(fg);
+                if (s >= 0.75f)
+                {
+                    return s;
+                }
+            }
+            try
+            {
+                using (Graphics g = CreateGraphics())
+                {
+                    if (g.DpiX > 0)
+                    {
+                        return g.DpiX / 96.0f;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return 1.0f;
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            LayoutAll();
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (_layoutReady && WindowState != FormWindowState.Minimized)
+            {
+                LayoutAll();
             }
         }
 
@@ -83,26 +169,23 @@ namespace T5InputDesktop
         {
             Text = "T5 筆畫輸入法 — 設定";
             StartPosition = FormStartPosition.CenterScreen;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            AutoScroll = true;
-            ClientSize = new Size(FormW, 524);
-            Font = new Font("Microsoft JhengHei UI", 9.5f, FontStyle.Regular);
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MaximizeBox = true;
+            MinimizeBox = true;
+            AutoScroll = false;
+            Font = _uiFont;
 
             string[] names = new string[] { "外觀", "打字", "自訂字", "字典" };
-            int tabW = InnerW / names.Length;
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;
-                Button tab = MakeButton(this, names[i], Pad + i * tabW, 12, tabW - 4, 32);
+                Button tab = MakeButton(this, names[i]);
                 tab.Click += delegate(object sender, EventArgs e) { ShowPage(index); };
                 _tabs.Add(tab);
                 _choices[tab] = delegate { return _page == index; };
 
                 Panel page = new Panel();
-                page.Location = new Point(0, 52);
-                page.Size = new Size(FormW, 402);
+                page.AutoScroll = true;
                 Controls.Add(page);
                 _pages.Add(page);
             }
@@ -112,105 +195,98 @@ namespace T5InputDesktop
             BuildWordsPage(_pages[2]);
             BuildDictionaryPage(_pages[3]);
 
-            _progressLabel = MakeLabel(this, string.Empty, Pad, 460, "muted");
+            _progressLabel = MakeLabel(this, string.Empty, "muted");
             _progressLabel.AutoSize = false;
-            _progressLabel.Size = new Size(InnerW, 20);
+            _progressLabel.TextAlign = ContentAlignment.MiddleLeft;
 
-            Button close = MakeButton(this, "關閉", Pad, 484, InnerW, 30);
-            close.Click += delegate(object sender, EventArgs e) { Close(); };
-            CancelButton = close;
+            _closeBtn = MakeButton(this, "關閉");
+            _closeBtn.Click += delegate(object sender, EventArgs e) { Close(); };
+            CancelButton = _closeBtn;
         }
 
         private void BuildLookPage(Panel page)
         {
             _preview = new PictureBox();
-            _preview.Location = new Point(Pad, 4);
-            _preview.Size = new Size(InnerW, 100);
             _preview.SizeMode = PictureBoxSizeMode.Zoom;
             page.Controls.Add(_preview);
 
-            const int left = Pad + 72;
-
-            MakeLabel(page, "大小", Pad, 118, null);
+            _sizeLbl = MakeLabel(page, "大小", null);
             string[] sizes = new string[] { "小", "中", "大" };
             for (int i = 0; i < sizes.Length; i++)
             {
                 int value = i;
-                AddChoice(page, sizes[i], left + i * 66, 112, 62,
+                Button b = AddChoice(page, sizes[i],
                     delegate { return _dict.Settings.UiSize == value; },
                     delegate { _dict.Settings.UiSize = value; });
+                _sizeButtons.Add(b);
             }
 
-            MakeLabel(page, "主題", Pad, 158, null);
+            _themeLbl = MakeLabel(page, "主題", null);
             string[] themes = new string[] { "跟隨系統", "深色", "淺色", "自訂" };
-            int[] widths = new int[] { 96, 66, 66, 66 };
-            int x = left;
             for (int i = 0; i < themes.Length; i++)
             {
                 int value = i;
-                AddChoice(page, themes[i], x, 152, widths[i],
+                Button b = AddChoice(page, themes[i],
                     delegate { return _dict.Settings.Theme == value; },
                     delegate { _dict.Settings.Theme = value; });
-                x += widths[i] + 4;
+                _themeButtons.Add(b);
             }
 
-            MakeLabel(page, "面板顏色", Pad, 200, null);
-            x = left;
+            _panelLbl = MakeLabel(page, "面板顏色", null);
             foreach (int rgb in PanelSwatches)
             {
                 int chosen = rgb;
-                AddSwatch(page, x, 194, chosen, "面板顏色",
+                Button b = AddSwatch(page, chosen, "面板顏色",
                     delegate { return _dict.Settings.Theme == Theme.CustomSetting && _dict.Settings.PanelColor == chosen; },
                     delegate { UsePanelColor(chosen); });
-                x += 34;
+                _panelSwatchButtons.Add(b);
             }
-            Button morePanel = MakeButton(page, "其他…", x + 2, 194, Pad + InnerW - x - 2, 28);
-            morePanel.Click += delegate(object sender, EventArgs e)
+            _morePanelBtn = MakeButton(page, "其他…");
+            _morePanelBtn.Click += delegate(object sender, EventArgs e)
             {
                 PickColor(Theme.FromRgb(_dict.Settings.PanelColor), delegate(int rgb) { UsePanelColor(rgb); ApplySettings(); });
             };
 
-            MakeLabel(page, "選字顏色", Pad, 242, null);
-            AddChoice(page, "預設", left, 236, 52,
+            _accentLbl = MakeLabel(page, "選字顏色", null);
+            _accentDefaultBtn = AddChoice(page, "預設",
                 delegate { return _dict.Settings.AccentColor < 0; },
                 delegate { _dict.Settings.AccentColor = -1; });
-            x = left + 56;
             foreach (int rgb in AccentSwatches)
             {
                 int chosen = rgb;
-                AddSwatch(page, x, 236, chosen, "選字顏色",
+                Button b = AddSwatch(page, chosen, "選字顏色",
                     delegate { return _dict.Settings.AccentColor == chosen; },
                     delegate { _dict.Settings.AccentColor = chosen; });
-                x += 34;
+                _accentSwatchButtons.Add(b);
             }
-            Button moreAccent = MakeButton(page, "其他…", x + 2, 236, Pad + InnerW - x - 2, 28);
-            moreAccent.Click += delegate(object sender, EventArgs e)
+            _moreAccentBtn = MakeButton(page, "其他…");
+            _moreAccentBtn.Click += delegate(object sender, EventArgs e)
             {
                 PickColor(Theme.Resolve(_dict.Settings).Accent, delegate(int rgb) { _dict.Settings.AccentColor = rgb; ApplySettings(); });
             };
 
-            AddCheck(page, 290, "候選字下面顯示下一筆", _dict.Settings.ShowNextStroke,
+            _nextStrokeCheck = AddCheck(page, "候選字下面顯示下一筆", _dict.Settings.ShowNextStroke,
                 delegate(bool on) { _dict.Settings.ShowNextStroke = on; });
-            _keyGuideCheck = AddCheck(page, 320, "顯示按鍵提示", _dict.Settings.ShowKeyGuide,
+            _keyGuideCheck = AddCheck(page, "顯示按鍵提示", _dict.Settings.ShowKeyGuide,
                 delegate(bool on) { _dict.Settings.ShowKeyGuide = on; });
         }
 
         private void BuildTypingPage(Panel page)
         {
-            AddCheck(page, 8, "用數字鍵 1–9 選關聯詞", _dict.Settings.RelatedNumberKeys,
+            _relatedNumCheck = AddCheck(page, "用數字鍵 1–9 選關聯詞", _dict.Settings.RelatedNumberKeys,
                 delegate(bool on) { _dict.Settings.RelatedNumberKeys = on; });
-            MakeLabel(page, "顯示關聯詞時如要輸入數字，請先按 Esc。", Pad + 20, 32, "muted");
+            _relatedHintLbl = MakeLabel(page, "顯示關聯詞時如要輸入數字，請先按 Esc。", "muted");
 
-            _punctCheck = AddCheck(page, 66, "全形標點符號", _dict.Settings.FullWidthPunctuation,
+            _punctCheck = AddCheck(page, "全形標點符號", _dict.Settings.FullWidthPunctuation,
                 delegate(bool on) { _dict.Settings.FullWidthPunctuation = on; });
 
-            AddCheck(page, 100, "記住我選過的字", _dict.Settings.Learning,
+            _learnCheck = AddCheck(page, "記住我選過的字", _dict.Settings.Learning,
                 delegate(bool on) { _dict.Settings.Learning = on; });
-            MakeLabel(page, "只儲存在此電腦。", Pad + 20, 124, "muted");
-            Button clear = MakeButton(page, "清除記錄", Pad + InnerW - 100, 102, 100, 30);
-            clear.Click += HandleClearClick;
+            _learnHintLbl = MakeLabel(page, "只儲存在此電腦。", "muted");
+            _clearLearnBtn = MakeButton(page, "清除記錄");
+            _clearLearnBtn.Click += HandleClearClick;
 
-            MakeLabel(page, "按鍵", Pad, 170, "bold");
+            _keysTitleLbl = MakeLabel(page, "按鍵", "bold");
             string[,] keys = new string[,]
             {
                 { "U I O J K L", "一 丨 丿 丶 乙 ＊（或 Numpad 7 8 9 4 5 6）" },
@@ -223,111 +299,343 @@ namespace T5InputDesktop
             };
             for (int i = 0; i < keys.GetLength(0); i++)
             {
-                MakeLabel(page, keys[i, 0], Pad, 196 + i * 27, null);
-                MakeLabel(page, keys[i, 1], Pad + 124, 196 + i * 27, "muted");
+                _keyLeftLabels.Add(MakeLabel(page, keys[i, 0], null));
+                _keyRightLabels.Add(MakeLabel(page, keys[i, 1], "muted"));
             }
         }
 
         private void BuildWordsPage(Panel page)
         {
-            MakeLabel(page, "單一個字", Pad, 6, "muted");
-            MakeLabel(page, "編碼（自動）", Pad + 90, 6, "muted");
-            MakeLabel(page, "粵拼", Pad + 228, 6, "muted");
+            _charLbl = MakeLabel(page, "單一個字", "muted");
+            _codeLbl = MakeLabel(page, "編碼（自動）", "muted");
+            _jyutLbl = MakeLabel(page, "粵拼", "muted");
 
-            _charBox = MakeField(page, Pad, 28, 80);
+            _charBox = MakeField(page);
             _charBox.MaxLength = 2; // Allow surrogate pairs
             _charBox.TextChanged += HandleCharChanged;
-            _codeBox = MakeField(page, Pad + 90, 28, 128);
-            _jyutBox = MakeField(page, Pad + 228, 28, 110);
+            _codeBox = MakeField(page);
+            _jyutBox = MakeField(page);
 
-            Button add = MakeButton(page, "加入", Pad + InnerW - 70, 26, 70, 30);
-            add.Tag = "primary";
-            add.Click += HandleAddClick;
+            _addBtn = MakeButton(page, "加入");
+            _addBtn.Tag = "primary";
+            _addBtn.Click += HandleAddClick;
 
             _userList = new ListBox();
-            _userList.Location = new Point(Pad, 70);
-            _userList.Size = new Size(InnerW, 280);
             _userList.IntegralHeight = false;
             _userList.BorderStyle = BorderStyle.FixedSingle;
             _userList.Tag = "field";
+            _userList.Font = _uiFont;
             _userList.SelectedIndexChanged += delegate(object sender, EventArgs e) { _removeBtn.Enabled = _userList.SelectedIndex >= 0; };
             page.Controls.Add(_userList);
 
-            _emptyHint = MakeLabel(page, "尚未有自訂字。請在上方輸入一個字。", Pad + 12, 84, "hint");
+            _emptyHint = MakeLabel(page, "尚未有自訂字。請在上方輸入一個字。", "hint");
 
-            _removeBtn = MakeButton(page, "刪除所選", Pad, 362, 110, 30);
+            _removeBtn = MakeButton(page, "刪除所選");
             _removeBtn.Click += HandleRemoveClick;
-            Button import = MakeButton(page, "匯入 JSON…", Pad + 118, 362, 120, 30);
-            import.Click += HandleImportClick;
+            _importBtn = MakeButton(page, "匯入 JSON…");
+            _importBtn.Click += HandleImportClick;
         }
 
         private void BuildDictionaryPage(Panel page)
         {
-            MakeLabel(page, "目前字典", Pad, 8, "bold");
-            _metaLabel = MakeLabel(page, string.Empty, Pad, 36, null);
+            _dictTitleLbl = MakeLabel(page, "目前字典", "bold");
+            _metaLabel = MakeLabel(page, string.Empty, null);
             _metaLabel.AutoSize = false;
-            _metaLabel.Size = new Size(InnerW, 120);
             _metaLabel.UseMnemonic = false;
 
-            _refreshBtn = MakeButton(page, "更新字典", Pad, 166, InnerW, 36);
+            _refreshBtn = MakeButton(page, "更新字典");
             _refreshBtn.Tag = "primary";
             _refreshBtn.Click += HandleRefreshClick;
 
-            MakeLabel(page, "超過 7 天會自動更新。如下載不完整，會保留原有字典。", Pad, 212, "muted");
+            _dictHintLbl = MakeLabel(page, "超過 7 天會自動更新。如下載不完整，會保留原有字典。", "muted");
         }
 
-        private Button MakeButton(Control parent, string text, int x, int y, int w, int h)
+        private void LayoutAll()
+        {
+            if (!_layoutReady || _inLayout)
+            {
+                return;
+            }
+            _inLayout = true;
+            SuspendLayout();
+            try
+            {
+                int w = ClientSize.Width;
+                int h = ClientSize.Height;
+                int pad = S(16);
+                int innerW = Math.Max(S(300), w - pad * 2);
+
+                // Top tabs
+                int tabGap = S(6);
+                int tabH = S(32);
+                int tabY = S(12);
+                int tabW = (innerW - tabGap * (_tabs.Count - 1)) / _tabs.Count;
+                for (int i = 0; i < _tabs.Count; i++)
+                {
+                    int x = pad + i * (tabW + tabGap);
+                    int bw = (i == _tabs.Count - 1) ? (pad + innerW - x) : tabW;
+                    _tabs[i].SetBounds(x, tabY, bw, tabH);
+                }
+
+                // Bottom bar
+                int closeH = S(32);
+                int closeY = h - pad - closeH;
+                _closeBtn.SetBounds(pad, closeY, innerW, closeH);
+                _progressLabel.SetBounds(pad, closeY - S(24), innerW, S(20));
+
+                // Page containers
+                int pageTop = tabY + tabH + S(10);
+                int pageH = Math.Max(S(180), _progressLabel.Top - pageTop - S(6));
+                for (int i = 0; i < _pages.Count; i++)
+                {
+                    _pages[i].SetBounds(0, pageTop, w, pageH);
+                }
+
+                LayoutLookPage(_pages[0], pad);
+                LayoutTypingPage(_pages[1], pad);
+                LayoutWordsPage(_pages[2], pad);
+                LayoutDictionaryPage(_pages[3], pad);
+            }
+            finally
+            {
+                ResumeLayout(true);
+                _inLayout = false;
+            }
+        }
+
+        private void LayoutLookPage(Panel page, int pad)
+        {
+            int pageW = Math.Max(S(280), page.ClientSize.Width - pad * 2);
+            _preview.SetBounds(pad, S(4), pageW, S(108));
+
+            int labelW = S(78);
+            int ctrlX = pad + labelW;
+            int ctrlW = Math.Max(S(200), pageW - labelW);
+            int btnH = S(30);
+            int gap = S(6);
+            int y = _preview.Bottom + S(14);
+
+            // Size row: 小 / 中 / 大
+            _sizeLbl.SetBounds(pad, y + S(5), labelW - S(6), S(20));
+            int sizeBtnW = Math.Min(S(92), (ctrlW - gap * 2) / 3);
+            for (int i = 0; i < _sizeButtons.Count; i++)
+            {
+                _sizeButtons[i].SetBounds(ctrlX + i * (sizeBtnW + gap), y, sizeBtnW, btnH);
+            }
+            y += btnH + S(12);
+
+            // Theme row: 跟隨系統 / 深色 / 淺色 / 自訂
+            _themeLbl.SetBounds(pad, y + S(5), labelW - S(6), S(20));
+            float[] weights = new float[] { 1.35f, 0.9f, 0.9f, 0.9f };
+            float totalWeight = 4.05f;
+            int availThemeW = ctrlW - gap * 3;
+            int tx = ctrlX;
+            for (int i = 0; i < _themeButtons.Count; i++)
+            {
+                int bw = (i == _themeButtons.Count - 1)
+                    ? (ctrlX + ctrlW - tx)
+                    : Math.Max(S(46), (int)Math.Floor(availThemeW * weights[i] / totalWeight));
+                _themeButtons[i].SetBounds(tx, y, bw, btnH);
+                tx += bw + gap;
+            }
+            y += btnH + S(14);
+
+            // Panel color row: 7 swatches + 其他…
+            _panelLbl.SetBounds(pad, y + S(5), labelW - S(6), S(20));
+            int moreW = Math.Min(S(62), Math.Max(S(50), ctrlW / 5));
+            int swCount = _panelSwatchButtons.Count;
+            int swGap = S(5);
+            int swSize = Math.Max(S(20), Math.Min(S(28), (ctrlW - moreW - swGap * swCount) / swCount));
+            int sx = ctrlX;
+            for (int i = 0; i < swCount; i++)
+            {
+                _panelSwatchButtons[i].SetBounds(sx, y + (btnH - swSize) / 2, swSize, swSize);
+                sx += swSize + swGap;
+            }
+            int morePanelW = Math.Max(S(48), ctrlX + ctrlW - sx);
+            _morePanelBtn.SetBounds(sx, y, morePanelW, btnH);
+            y += btnH + S(14);
+
+            // Accent color row: 預設 + 6 swatches + 其他…
+            _accentLbl.SetBounds(pad, y + S(5), labelW - S(6), S(20));
+            int defW = Math.Min(S(54), Math.Max(S(44), ctrlW / 6));
+            _accentDefaultBtn.SetBounds(ctrlX, y, defW, btnH);
+            int ax = ctrlX + defW + swGap;
+            int aCount = _accentSwatchButtons.Count;
+            int aAvail = ctrlX + ctrlW - ax - moreW - swGap;
+            int aSize = Math.Max(S(20), Math.Min(S(28), (aAvail - swGap * (aCount - 1)) / aCount));
+            for (int i = 0; i < aCount; i++)
+            {
+                _accentSwatchButtons[i].SetBounds(ax, y + (btnH - aSize) / 2, aSize, aSize);
+                ax += aSize + swGap;
+            }
+            int moreAccentW = Math.Max(S(48), ctrlX + ctrlW - ax);
+            _moreAccentBtn.SetBounds(ax, y, moreAccentW, btnH);
+            y += btnH + S(18);
+
+            // Checkboxes
+            _nextStrokeCheck.Location = new Point(pad, y);
+            y += _nextStrokeCheck.Height + S(10);
+            _keyGuideCheck.Location = new Point(pad, y);
+            y += _keyGuideCheck.Height + S(10);
+
+            page.AutoScrollMinSize = new Size(0, y);
+        }
+
+        private void LayoutTypingPage(Panel page, int pad)
+        {
+            int pageW = Math.Max(S(280), page.ClientSize.Width - pad * 2);
+            int y = S(8);
+
+            _relatedNumCheck.Location = new Point(pad, y);
+            y += _relatedNumCheck.Height + S(4);
+            _relatedHintLbl.MaximumSize = new Size(Math.Max(S(180), pageW - S(20)), 0);
+            _relatedHintLbl.Location = new Point(pad + S(20), y);
+            y += _relatedHintLbl.Height + S(16);
+
+            _punctCheck.Location = new Point(pad, y);
+            y += _punctCheck.Height + S(16);
+
+            int clearW = S(96);
+            int clearH = S(30);
+            _clearLearnBtn.SetBounds(pad + pageW - clearW, y, clearW, clearH);
+            _learnCheck.Location = new Point(pad, y);
+            y += Math.Max(_learnCheck.Height, S(22)) + S(4);
+            _learnHintLbl.MaximumSize = new Size(Math.Max(S(140), pageW - clearW - S(28)), 0);
+            _learnHintLbl.Location = new Point(pad + S(20), y);
+            y = Math.Max(y + _learnHintLbl.Height, _clearLearnBtn.Bottom) + S(20);
+
+            _keysTitleLbl.Location = new Point(pad, y);
+            y += _keysTitleLbl.Height + S(8);
+
+            int leftColW = S(122);
+            int rightX = pad + leftColW + S(8);
+            int rightW = Math.Max(S(140), pageW - leftColW - S(8));
+            for (int i = 0; i < _keyLeftLabels.Count; i++)
+            {
+                _keyLeftLabels[i].Location = new Point(pad, y);
+                _keyRightLabels[i].MaximumSize = new Size(rightW, 0);
+                _keyRightLabels[i].Location = new Point(rightX, y);
+                int rowH = Math.Max(_keyLeftLabels[i].Height, _keyRightLabels[i].Height);
+                y += rowH + S(8);
+            }
+
+            page.AutoScrollMinSize = new Size(0, y + S(8));
+        }
+
+        private void LayoutWordsPage(Panel page, int pad)
+        {
+            int pageW = Math.Max(S(280), page.ClientSize.Width - pad * 2);
+            int gap = S(8);
+            int charW = S(68);
+            int addW = S(68);
+            int remW = Math.Max(S(120), pageW - charW - addW - gap * 3);
+            int codeW = (int)Math.Round(remW * 0.55f);
+            int jyutW = Math.Max(S(50), remW - codeW);
+
+            int xChar = pad;
+            int xCode = xChar + charW + gap;
+            int xJyut = xCode + codeW + gap;
+            int xAdd = xJyut + jyutW + gap;
+
+            int lblY = S(6);
+            int fieldY = lblY + S(20);
+            int fieldH = S(28);
+
+            _charLbl.Location = new Point(xChar, lblY);
+            _codeLbl.Location = new Point(xCode, lblY);
+            _jyutLbl.Location = new Point(xJyut, lblY);
+
+            _charBox.SetBounds(xChar, fieldY, charW, fieldH);
+            _codeBox.SetBounds(xCode, fieldY, codeW, fieldH);
+            _jyutBox.SetBounds(xJyut, fieldY, jyutW, fieldH);
+            _addBtn.SetBounds(xAdd, fieldY - S(1), Math.Max(S(56), pad + pageW - xAdd), fieldH + S(2));
+
+            int listTop = fieldY + fieldH + S(12);
+            int btnH = S(30);
+            int listH = Math.Max(S(120), page.ClientSize.Height - listTop - btnH - S(16));
+            _userList.SetBounds(pad, listTop, pageW, listH);
+            _emptyHint.Location = new Point(pad + S(12), listTop + S(12));
+            _emptyHint.MaximumSize = new Size(Math.Max(S(120), pageW - S(24)), 0);
+
+            int btnY = listTop + listH + S(10);
+            _removeBtn.SetBounds(pad, btnY, S(104), btnH);
+            _importBtn.SetBounds(pad + S(112), btnY, S(118), btnH);
+
+            page.AutoScrollMinSize = new Size(0, btnY + btnH + S(6));
+        }
+
+        private void LayoutDictionaryPage(Panel page, int pad)
+        {
+            int pageW = Math.Max(S(280), page.ClientSize.Width - pad * 2);
+            int y = S(8);
+
+            _dictTitleLbl.Location = new Point(pad, y);
+            y += _dictTitleLbl.Height + S(8);
+
+            Size metaSz = TextRenderer.MeasureText(_metaLabel.Text, _uiFont,
+                new Size(pageW, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            int metaH = Math.Max(S(96), metaSz.Height + S(10));
+            _metaLabel.SetBounds(pad, y, pageW, metaH);
+            y += metaH + S(12);
+
+            _refreshBtn.SetBounds(pad, y, pageW, S(36));
+            y += S(36) + S(12);
+
+            _dictHintLbl.MaximumSize = new Size(pageW, 0);
+            _dictHintLbl.Location = new Point(pad, y);
+            y += _dictHintLbl.Height + S(8);
+
+            page.AutoScrollMinSize = new Size(0, y);
+        }
+
+        private Button MakeButton(Control parent, string text)
         {
             Button b = new Button();
             b.Text = text;
             b.FlatStyle = FlatStyle.Flat;
-            b.Location = new Point(x, y);
-            b.Size = new Size(w, h);
+            b.Font = _uiFont;
             b.UseMnemonic = false;
             parent.Controls.Add(b);
             return b;
         }
 
-        private Label MakeLabel(Control parent, string text, int x, int y, string role)
+        private Label MakeLabel(Control parent, string text, string role)
         {
             Label l = new Label();
             l.Text = text;
-            l.Location = new Point(x, y);
             l.AutoSize = true;
             l.Tag = role;
-            if (role == "bold")
-            {
-                l.Font = new Font("Microsoft JhengHei UI", 9.5f, FontStyle.Bold);
-            }
+            l.Font = (role == "bold") ? _boldFont : _uiFont;
             parent.Controls.Add(l);
             return l;
         }
 
-        private TextBox MakeField(Control parent, int x, int y, int w)
+        private TextBox MakeField(Control parent)
         {
             TextBox box = new TextBox();
-            box.Location = new Point(x, y);
-            box.Size = new Size(w, 26);
             box.BorderStyle = BorderStyle.FixedSingle;
+            box.Font = _uiFont;
             box.Tag = "field";
             parent.Controls.Add(box);
             return box;
         }
 
-        private void AddChoice(Control parent, string text, int x, int y, int w, Func<bool> isChosen, Action choose)
+        private Button AddChoice(Control parent, string text, Func<bool> isChosen, Action choose)
         {
-            Button b = MakeButton(parent, text, x, y, w, 28);
+            Button b = MakeButton(parent, text);
             _choices[b] = isChosen;
             b.Click += delegate(object sender, EventArgs e)
             {
                 choose();
                 ApplySettings();
             };
+            return b;
         }
 
-        private void AddSwatch(Control parent, int x, int y, int rgb, string what, Func<bool> isChosen, Action choose)
+        private Button AddSwatch(Control parent, int rgb, string what, Func<bool> isChosen, Action choose)
         {
-            Button b = MakeButton(parent, string.Empty, x, y, 28, 28);
+            Button b = MakeButton(parent, string.Empty);
             b.AccessibleName = what + " #" + rgb.ToString("X6");
             _swatches[b] = Theme.FromRgb(rgb);
             _choices[b] = isChosen;
@@ -336,6 +644,7 @@ namespace T5InputDesktop
                 choose();
                 ApplySettings();
             };
+            return b;
         }
 
         // Called when the tray menu changes an option that is also shown here.
@@ -345,13 +654,13 @@ namespace T5InputDesktop
             _punctCheck.Checked = _dict.Settings.FullWidthPunctuation;
         }
 
-        private CheckBox AddCheck(Control parent, int y, string text, bool value, Action<bool> apply)
+        private CheckBox AddCheck(Control parent, string text, bool value, Action<bool> apply)
         {
             CheckBox box = new CheckBox();
             box.Text = text;
             box.Checked = value;
             box.AutoSize = true;
-            box.Location = new Point(Pad, y);
+            box.Font = _uiFont;
             box.CheckedChanged += delegate(object sender, EventArgs e)
             {
                 apply(box.Checked);
@@ -370,6 +679,7 @@ namespace T5InputDesktop
             }
             _progressLabel.Text = string.Empty;
             ApplyTheme();
+            LayoutAll();
         }
 
         private void ApplyTheme()
@@ -422,7 +732,6 @@ namespace T5InputDesktop
             {
                 b.BackColor = swatch;
                 b.FlatAppearance.MouseOverBackColor = swatch;
-                // A thick ring and a tick mark the colour in use.
                 b.FlatAppearance.BorderColor = on ? t.Text : t.ChipBorder;
                 b.FlatAppearance.BorderSize = on ? 3 : 1;
                 b.Text = on ? "✓" : string.Empty;
@@ -468,7 +777,6 @@ namespace T5InputDesktop
             }
         }
 
-        // A sample candidate window, drawn with the current look.
         private void UpdatePreview()
         {
             if (_previewEngine == null)
@@ -476,7 +784,6 @@ namespace T5InputDesktop
                 _previewEngine = new InputEngine(_dict);
                 _previewRenderer = new CandidateRenderer(_previewEngine, _dict);
             }
-            // Re-typed each time so a freshly downloaded dictionary shows up.
             _previewEngine.ResetTransientState();
             _previewEngine.HandleKeyDown(0x4F, false, false, false, false); // 丿
             _previewEngine.HandleKeyDown(0x55, false, false, false, false); // 一
@@ -484,7 +791,7 @@ namespace T5InputDesktop
             Size size;
             using (Graphics g = CreateGraphics())
             {
-                size = _previewRenderer.Layout(g, g.DpiX / 96f);
+                size = _previewRenderer.Layout(g, _dpiScale);
             }
             Bitmap picture = new Bitmap(size.Width, size.Height);
             using (Graphics g = Graphics.FromImage(picture))
@@ -505,6 +812,8 @@ namespace T5InputDesktop
             {
                 if (_previewRenderer != null) _previewRenderer.Dispose();
                 if (_preview != null && _preview.Image != null) _preview.Image.Dispose();
+                if (_uiFont != null) _uiFont.Dispose();
+                if (_boldFont != null) _boldFont.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -623,6 +932,7 @@ namespace T5InputDesktop
                 _emptyHint.BringToFront();
             }
             _removeBtn.Enabled = false;
+            LayoutDictionaryPage(_pages[3], S(16));
         }
 
         private void HandleRefreshClick(object sender, EventArgs e)

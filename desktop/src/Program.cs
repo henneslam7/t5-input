@@ -32,19 +32,21 @@ namespace T5InputDesktop
                 }
             }
 
+            NativeMethods.EnableDpiAwareness();
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
             bool createdNew;
             using (Mutex mutex = new Mutex(true, MutexName, out createdNew))
             {
                 if (!createdNew)
                 {
-                    MessageBox.Show("T5 筆畫輸入法已經喺右下角系統列運行中。", "T5 筆畫輸入法",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    DictManager settingsOnly = new DictManager();
+                    settingsOnly.LoadSettings();
+                    ThemedDialog.Tell(null, settingsOnly.Settings, "T5 筆畫輸入法已經喺右下角系統列運行中。");
                     return 0;
                 }
 
-                NativeMethods.EnableDpiAwareness();
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new TrayAppContext());
             }
             return 0;

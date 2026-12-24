@@ -1,8 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -40,7 +38,7 @@ namespace T5InputDesktop
 
             _engine = new InputEngine(_dict);
             _candidateForm = new CandidateForm(_engine, _dict);
-            _toastForm = new StatusToastForm();
+            _toastForm = new StatusToastForm(_dict);
 
             _engine.CommitText += HandleCommitText;
             _engine.StateChanged += HandleEngineStateChanged;
@@ -52,6 +50,8 @@ namespace T5InputDesktop
             _fgWatchTimer.Tick += HandleForegroundWatchTick;
 
             ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Renderer = new ChromeMenuRenderer(delegate { return Theme.Chrome(_dict.Settings); });
+            menu.Font = new Font("Microsoft JhengHei UI", 9.5f);
 
             _miMode = new ToolStripMenuItem("中 T5 / EN  (Shift)");
             _miMode.Click += delegate(object s, EventArgs e) { _engine.ToggleChineseMode(); };
@@ -82,7 +82,7 @@ namespace T5InputDesktop
                 _miFullWidthPunct.Checked = _dict.Settings.FullWidthPunctuation;
                 _dict.SaveSettings();
                 _toastForm.ShowToast(_dict.Settings.FullWidthPunctuation ? "全形標點：開" : "全形標點：關",
-                    _dict.Settings.FullWidthPunctuation ? Color.FromArgb(158, 14, 14) : Color.FromArgb(18, 18, 18), 950);
+                    _dict.Settings.FullWidthPunctuation ? ToastKind.Active : ToastKind.Neutral, 950);
             };
             menu.Items.Add(_miFullWidthPunct);
 
@@ -93,7 +93,7 @@ namespace T5InputDesktop
                 _dict.Settings.PinnedX = null;
                 _dict.Settings.PinnedY = null;
                 _dict.SaveSettings();
-                _toastForm.ShowToast("候選窗已重設", Color.FromArgb(158, 14, 14), 1100);
+                _toastForm.ShowToast("候選窗已重設", ToastKind.Active, 1100);
             };
             menu.Items.Add(miResetPos);
 
@@ -155,13 +155,13 @@ namespace T5InputDesktop
 
             if (_dict.DictEntryCount == 0)
             {
-                _toastForm.ShowToast("T5 首次下載字典中…", Color.FromArgb(110, 10, 10), 2200);
+                _toastForm.ShowToast("T5 首次下載字典中…", ToastKind.Neutral, 2200);
                 StartDictionaryRefresh(false);
             }
             else
             {
                 WarmCache();
-                _toastForm.ShowToast("T5 已就緒 (中 T5)", Color.FromArgb(158, 14, 14), 1100);
+                _toastForm.ShowToast("T5 已就緒 (中 T5)", ToastKind.Active, 1100);
                 if (_dict.NeedsWeeklyRefresh())
                 {
                     StartDictionaryRefresh(true);
@@ -298,10 +298,7 @@ namespace T5InputDesktop
             _candidateForm.BeginInvoke(new Action(delegate
             {
                 UpdateTrayVisuals();
-                Color bg = !isEnabled
-                    ? Color.FromArgb(18, 18, 18)
-                    : (isChinese ? Color.FromArgb(158, 14, 14) : Color.FromArgb(18, 18, 18));
-                _toastForm.ShowToast(toastText, bg, 900);
+                _toastForm.ShowToast(toastText, isEnabled && isChinese ? ToastKind.Active : ToastKind.Neutral, 900);
             }));
         }
 
@@ -343,19 +340,16 @@ namespace T5InputDesktop
             bool enabled = _engine.IsEnabled;
             bool chinese = _engine.IsChineseMode;
 
-            string glyph = !enabled ? "暫" : (chinese ? "中" : "EN");
-            Color bg = !enabled
-                ? Color.FromArgb(18, 18, 18)
-                : (chinese ? Color.FromArgb(158, 14, 14) : Color.FromArgb(18, 18, 18));
-            Color fg = !enabled
-                ? Color.FromArgb(150, 148, 142)
-                : Color.FromArgb(232, 228, 216);
-            Color border = !enabled
-                ? Color.FromArgb(74, 72, 68)
-                : (chinese ? Color.FromArgb(158, 14, 14) : Color.FromArgb(150, 148, 142));
-
-            Icon newIcon = CreateTrayIcon(glyph, bg, fg, border);
-            _trayIcon.Icon = newIcon;
+            using (Bitmap art = TrayArt.DrawIcon(enabled, chinese, Theme.Chrome(_dict.Settings)))
+            {
+                IntPtr handle = art.GetHicon();
+                _trayIcon.Icon = Icon.FromHandle(handle);
+                if (_currentIconHandle != IntPtr.Zero)
+                {
+                    NativeMethods.DestroyIcon(_currentIconHandle);
+                }
+                _currentIconHandle = handle;
+            }
 
             _trayIcon.Text = !enabled
                 ? "T5 筆畫輸入法 — 已暫停 (Alt+Shift+T 恢復)"
@@ -367,57 +361,6 @@ namespace T5InputDesktop
             _miMode.Enabled = enabled;
             _miEnable.Checked = enabled;
             _miEnable.Text = enabled ? "啟用中 (Alt+Shift+T 暫停)" : "已暫停 (Alt+Shift+T 啟用)";
-        }
-
-        private Icon CreateTrayIcon(string text, Color bgColor, Color fgColor, Color borderColor)
-        {
-            int size = 32;
-            using (Bitmap bmp = new Bitmap(size, size))
-            using (Graphics g = Graphics.FromImage(bmp))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.Clear(Color.Transparent);
-
-                using (GraphicsPath path = CreateRoundedRect(new Rectangle(1, 1, size - 2, size - 2), 7))
-                using (SolidBrush b = new SolidBrush(bgColor))
-                using (Pen p = new Pen(borderColor, 1.5f))
-                {
-                    g.FillPath(b, path);
-                    g.DrawPath(p, path);
-                }
-
-                float fontSize = text.Length == 1 ? 16.5f : 11.5f;
-                using (Font f = new Font("Microsoft JhengHei UI", fontSize, FontStyle.Bold, GraphicsUnit.Pixel))
-                using (StringFormat sf = new StringFormat())
-                using (SolidBrush tb = new SolidBrush(fgColor))
-                {
-                    sf.Alignment = StringAlignment.Center;
-                    sf.LineAlignment = StringAlignment.Center;
-                    g.DrawString(text, f, tb, new RectangleF(0, 1, size, size), sf);
-                }
-
-                IntPtr newHIcon = bmp.GetHicon();
-                Icon icon = Icon.FromHandle(newHIcon);
-                if (_currentIconHandle != IntPtr.Zero)
-                {
-                    NativeMethods.DestroyIcon(_currentIconHandle);
-                }
-                _currentIconHandle = newHIcon;
-                return icon;
-            }
-        }
-
-        private static GraphicsPath CreateRoundedRect(Rectangle r, int radius)
-        {
-            GraphicsPath path = new GraphicsPath();
-            int d = radius * 2;
-            path.AddArc(r.Left, r.Top, d, d, 180, 90);
-            path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
-            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            return path;
         }
 
         private void OpenSettings()
@@ -438,6 +381,7 @@ namespace T5InputDesktop
                     _miKeyGuide.Checked = _dict.Settings.ShowKeyGuide;
                     _miFullWidthPunct.Checked = _dict.Settings.FullWidthPunctuation;
                     _candidateForm.SyncWithEngine();
+                    UpdateTrayVisuals();
                 });
             _settingsForm.FormClosed += delegate(object s, FormClosedEventArgs e)
             {
@@ -482,7 +426,7 @@ namespace T5InputDesktop
                             _settingsForm.SetProgressMessage("✓ 字典已更新", false);
                         }
                         _toastForm.ShowToast(string.Format("字典已更新 ({0:N0} 字)", meta.CharCount),
-                            Color.FromArgb(158, 14, 14), 1800);
+                            ToastKind.Active, 1800);
                     }));
                 }
                 catch (Exception ex)
@@ -497,7 +441,7 @@ namespace T5InputDesktop
                         if (!quiet)
                         {
                             _toastForm.ShowToast(_dict.DictEntryCount > 0 ? "更新失敗，照用原本字典" : "字典下載失敗",
-                                Color.FromArgb(196, 24, 24), 2200);
+                                ToastKind.Error, 2200);
                         }
                     }));
                 }

@@ -6,16 +6,25 @@ using System.Windows.Forms;
 
 namespace T5InputDesktop
 {
+    public enum ToastKind
+    {
+        Active,   // something is on or has worked: your highlight colour
+        Neutral,  // EN, paused, off
+        Error
+    }
+
     public class StatusToastForm : Form
     {
         private readonly Timer _hideTimer;
         private Font _font;
         private float _fontScale = -1.0f;
         private string _message = string.Empty;
-        private Color _bgColor = Color.FromArgb(158, 14, 14);
+        private ToastKind _kind = ToastKind.Active;
+        private readonly DictManager _dict;
 
-        public StatusToastForm()
+        public StatusToastForm(DictManager dict)
         {
+            _dict = dict;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
@@ -70,15 +79,16 @@ namespace T5InputDesktop
             _fontScale = scale;
         }
 
-        public void ShowToast(string message, Color bgColor, int durationMs)
+        public void ShowToast(string message, ToastKind kind, int durationMs)
         {
             _message = message ?? string.Empty;
-            _bgColor = bgColor;
+            _kind = kind;
 
             IntPtr fg = NativeMethods.GetForegroundWindow();
             float scale = fg != IntPtr.Zero
                 ? NativeMethods.GetMonitorDpiScaleForWindow(fg)
                 : NativeMethods.GetMonitorDpiScaleForWindow(Handle);
+            scale *= CandidateRenderer.SizeFactor(_dict.Settings.UiSize);
             EnsureFontForScale(scale);
 
             Size textSz = TextRenderer.MeasureText(_message, _font);
@@ -105,19 +115,26 @@ namespace T5InputDesktop
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Graphics g = e.Graphics;
+            DrawToast(e.Graphics, Size, _message, _kind, Theme.Chrome(_dict.Settings), _font);
+        }
+
+        // No Windows API calls, so it can also be drawn to an image for previews.
+        public static void DrawToast(Graphics g, Size size, string message, ToastKind kind, Theme t, Font font)
+        {
+            Color bg = kind == ToastKind.Active ? t.Accent : (kind == ToastKind.Error ? Theme.Light.Accent : t.Header);
+            Color fg = kind == ToastKind.Active ? t.OnAccent : (kind == ToastKind.Error ? Color.White : t.Text);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            g.Clear(_bgColor);
+            g.Clear(bg);
 
-            using (GraphicsPath borderPath = CreateRoundedRect(new Rectangle(1, 1, Width - 3, Height - 3), Math.Max(2, Height / 2 - 1)))
-            using (Pen borderPen = new Pen(Color.FromArgb(158, 14, 14), 1.5f))
+            using (GraphicsPath borderPath = CreateRoundedRect(new Rectangle(1, 1, size.Width - 3, size.Height - 3), Math.Max(2, size.Height / 2 - 1)))
+            using (Pen borderPen = new Pen(t.Border, 1.5f))
             {
                 g.DrawPath(borderPen, borderPath);
             }
 
-            TextRenderer.DrawText(g, _message, _font, new Rectangle(0, 0, Width, Height),
-                Color.FromArgb(232, 228, 216), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, message, font, new Rectangle(0, 0, size.Width, size.Height),
+                fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
 
         private static GraphicsPath CreateRoundedRect(Rectangle r, int radius)

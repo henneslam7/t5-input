@@ -362,27 +362,16 @@ namespace T5InputDesktop
             ApplyTheme();
         }
 
-        // This window is plain light or dark, following the candidate window.
-        private Theme WindowTheme()
-        {
-            Theme panel = Theme.Resolve(_dict.Settings);
-            bool light = Theme.Contrast(panel.Surface, Color.Black) > Theme.Contrast(panel.Surface, Color.White);
-            return light ? Theme.Light : Theme.Dark;
-        }
-
         private void ApplyTheme()
         {
-            Theme t = WindowTheme();
-            // The default red is only swapped out on the candidate panel itself,
-            // where it may not show; this window keeps it.
-            Theme chosen = _dict.Settings.AccentColor < 0 ? t : Theme.Resolve(_dict.Settings);
+            Theme t = Theme.Chrome(_dict.Settings);
             BackColor = t.Surface;
             ForeColor = t.Text;
-            ApplyTheme(this, t, chosen);
+            ApplyTheme(this, t);
             Invalidate(true);
         }
 
-        private void ApplyTheme(Control parent, Theme t, Theme chosen)
+        private void ApplyTheme(Control parent, Theme t)
         {
             foreach (Control c in parent.Controls)
             {
@@ -390,7 +379,7 @@ namespace T5InputDesktop
                 Button b = c as Button;
                 if (b != null)
                 {
-                    StyleButton(b, t, chosen);
+                    StyleButton(b, t);
                 }
                 else if (role == "field")
                 {
@@ -410,11 +399,11 @@ namespace T5InputDesktop
                 {
                     c.ForeColor = t.Text;
                 }
-                ApplyTheme(c, t, chosen);
+                ApplyTheme(c, t);
             }
         }
 
-        private void StyleButton(Button b, Theme t, Theme chosen)
+        private void StyleButton(Button b, Theme t)
         {
             Func<bool> isChosen;
             bool on = _choices.TryGetValue(b, out isChosen) && isChosen();
@@ -434,11 +423,11 @@ namespace T5InputDesktop
 
             bool primary = (b.Tag as string) == "primary";
             bool filled = on || primary;
-            b.BackColor = filled ? chosen.Accent : t.Chip;
-            b.ForeColor = filled ? chosen.OnAccent : t.Text;
-            b.FlatAppearance.MouseOverBackColor = filled ? chosen.Accent : t.Hover;
-            bool faint = filled && Theme.Contrast(chosen.Accent, t.Surface) < 2.0;
-            b.FlatAppearance.BorderColor = faint ? t.Text : (filled ? chosen.Accent : t.ChipBorder);
+            b.BackColor = filled ? t.Accent : t.Chip;
+            b.ForeColor = filled ? t.OnAccent : t.Text;
+            b.FlatAppearance.MouseOverBackColor = filled ? t.Accent : t.Hover;
+            bool faint = filled && !t.AccentStandsOut;
+            b.FlatAppearance.BorderColor = faint ? t.Text : (filled ? t.Accent : t.ChipBorder);
             b.FlatAppearance.BorderSize = faint ? 2 : 1;
         }
 
@@ -521,11 +510,35 @@ namespace T5InputDesktop
             }
         }
 
+        private void Tell(string message)
+        {
+            DialogOpen = true;
+            try
+            {
+                ThemedDialog.Tell(this, _dict.Settings, message);
+            }
+            finally
+            {
+                DialogOpen = false;
+            }
+        }
+
+        private bool Confirm(string message, string yes, string no)
+        {
+            DialogOpen = true;
+            try
+            {
+                return ThemedDialog.Confirm(this, _dict.Settings, message, yes, no);
+            }
+            finally
+            {
+                DialogOpen = false;
+            }
+        }
+
         private void HandleClearClick(object sender, EventArgs e)
         {
-            DialogResult answer = MessageBox.Show(this, "清除晒學過嘅字？清咗就搵唔返。", "T5 筆畫輸入法",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
-            if (answer == DialogResult.Yes)
+            if (Confirm("清除晒學過嘅字？清咗就搵唔返。", "清除", "唔好"))
             {
                 _dict.Learned.Clear();
                 _progressLabel.Text = "已清除學習記錄。";
@@ -618,12 +631,12 @@ namespace T5InputDesktop
 
             if (!UnicodeHelper.IsSingleCodePoint(ch))
             {
-                MessageBox.Show(this, "請輸入 1 個字。", "T5 筆畫輸入法", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Tell("請輸入 1 個字。");
                 return;
             }
             if (!UnicodeHelper.IsValidStrokeCode(code))
             {
-                MessageBox.Show(this, "筆畫編碼只可以包含數字 1 至 5。", "T5 筆畫輸入法", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Tell("筆畫編碼只可以包含數字 1 至 5。");
                 return;
             }
 
@@ -666,13 +679,11 @@ namespace T5InputDesktop
                     string jsonText = File.ReadAllText(dlg.FileName, Encoding.UTF8);
                     int count = _dict.ImportUserDictJson(jsonText);
                     RefreshView();
-                    MessageBox.Show(this, string.Format("已加入 {0} 個自訂字。", count), "T5 筆畫輸入法",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    Tell(string.Format("已加入 {0} 個自訂字。", count));
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "JSON 格式錯誤：" + ex.Message, "T5 筆畫輸入法",
-                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Tell("JSON 格式錯誤：" + ex.Message);
                 }
             }
         }

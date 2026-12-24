@@ -81,6 +81,21 @@ namespace T5InputDesktop
             get { return AccentStandsOut ? Accent : Text; }
         }
 
+        // Settings window, menu, pop-ups and dialogs: plain light or dark to match
+        // the candidate window, with your highlight colour.
+        public static Theme Chrome(AppSettings settings)
+        {
+            Theme panel = Resolve(settings);
+            bool light = Contrast(panel.Surface, Color.Black) > Contrast(panel.Surface, Color.White);
+            Theme t = (Theme)(light ? Light : Dark).MemberwiseClone();
+            if (settings.AccentColor >= 0)
+            {
+                t.Accent = panel.Accent;
+                t.OnAccent = panel.OnAccent;
+            }
+            return t;
+        }
+
         private static Theme ResolvePanel(AppSettings settings)
         {
             if (settings.Theme == CustomSetting) return FromPanel(FromRgb(settings.PanelColor));

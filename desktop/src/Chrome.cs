@@ -223,7 +223,7 @@ namespace T5InputDesktop
 
         public static void Tell(IWin32Window owner, AppSettings settings, string message)
         {
-            Run(owner, settings, message, "好", null);
+            Run(owner, settings, message, "確定", null);
         }
 
         public static bool Confirm(IWin32Window owner, AppSettings settings, string message, string yesText, string noText)

@@ -98,13 +98,13 @@
       swatch.dataset.value = colour;
       swatch.style.background = colour;
       swatch.style.color = T5Theme.contrast(colour, '#ffffff') >= T5Theme.contrast(colour, '#000000') ? '#ffffff' : '#000000';
-      swatch.setAttribute('aria-label', (name === 'panel' ? '面板顏色 ' : '揀字顏色 ') + colour);
+      swatch.setAttribute('aria-label', (name === 'panel' ? '面板顏色 ' : '選字顏色 ') + colour);
       row.appendChild(swatch);
     }
     const custom = el('input');
     custom.type = 'color';
     custom.value = name === 'panel' ? settings.panel : (settings.accent || '#b02222');
-    custom.setAttribute('aria-label', name === 'panel' ? '其他面板顏色' : '其他揀字顏色');
+    custom.setAttribute('aria-label', name === 'panel' ? '其他面板顏色' : '其他選字顏色');
     custom.addEventListener('input', () => changeSetting(name, custom.value));
     row.appendChild(custom);
   }
@@ -204,7 +204,7 @@
 
     if (candidates.length === 0) {
       candGrid.appendChild(el('div', 'cand-empty',
-        dictEntries.length === 0 ? '字典未載入 — 請去設定下載' : '無配對，撳 Backspace 改一筆'));
+        dictEntries.length === 0 ? '尚未載入字典 — 請到設定下載' : '沒有相符的字，按 Backspace 修改'));
       return;
     }
 
@@ -423,7 +423,7 @@
 
   // ---------- Dictionary ----------
   function formatMeta(meta) {
-    if (!meta) return '未有字典 — 撳「更新字典」落載。';
+    if (!meta) return '尚未有字典 — 請按「更新字典」下載。';
     return [
       `${meta.charCount} 字 / ${meta.entryCount} 組編碼（另加自訂 ${userDict.length} 個）`,
       '來源：rime-stroke + rime-cantonese（粵語字頻）+ rime-essay',
@@ -484,7 +484,7 @@
     const list = $('word-list');
     list.textContent = '';
     if (userDict.length === 0) {
-      list.appendChild(el('div', 'note', '仲未有自訂字。喺上面打一個字就得。'));
+      list.appendChild(el('div', 'note', '尚未有自訂字。請在上方輸入一個字。'));
       return;
     }
     userDict.forEach((word, index) => {
@@ -506,7 +506,7 @@
     const known = (codesByChar.get(value) || [])[0];
     code.value = known ? known.k : '';
     jyut.value = known ? known.j : '';
-    statusLine.textContent = known ? '已自動填筆畫編碼，撳「加入」就得。' : '字典冇呢個字，請自己輸入編碼（1 至 5）。';
+    statusLine.textContent = known ? '已自動填入筆畫編碼，請按「加入」。' : '字典沒有此字，請自行輸入編碼（1 至 5）。';
   }
 
   async function addWord(e) {
@@ -514,7 +514,7 @@
     const { char, code, jyut } = addWordForm.elements;
     const word = { c: char.value.trim(), k: code.value.trim(), f: 0, j: jyut.value.trim() };
     if (!isOneChar(word.c) || !isStrokeCode(word.k)) {
-      statusLine.textContent = '要 1 個字，編碼只可以係 1 至 5。';
+      statusLine.textContent = '請輸入 1 個字，編碼只可使用 1 至 5。';
       return;
     }
     userDict = userDict.filter((w) => w.c !== word.c || w.k !== word.k);
@@ -531,7 +531,7 @@
     reader.onload = async (ev) => {
       try {
         const json = JSON.parse(ev.target.result);
-        if (!Array.isArray(json)) throw new Error('要係一個 JSON array');
+        if (!Array.isArray(json)) throw new Error('內容必須是 JSON array');
         const words = json
           .filter((w) => w && typeof w.char === 'string' && isOneChar(w.char.trim()) && isStrokeCode(String(w.code || '').trim()))
           .map((w) => ({ c: w.char.trim(), k: String(w.code).trim(), f: 0, j: String(w.jyutping || '') }));
@@ -618,7 +618,7 @@
       box.addEventListener('change', () => changeSetting(box.dataset.check, box.checked));
     });
     $('clear-learned-btn').addEventListener('click', () => {
-      ask('清除晒學過嘅字？清咗就搵唔返。', () => {
+      ask('確定清除所有學習記錄？清除後無法復原。', () => {
         learned = { c: {}, p: {} };
         lastLearned = null;
         saveLearned();

@@ -36,11 +36,11 @@ namespace T5InputDesktop
             Font = new Font("Microsoft JhengHei UI", 10f);
 
             Label intro = new Label();
-            intro.Text = "每個字按書寫筆順打，只分五種筆畫：\r\n\r\n"
+            intro.Text = "按書寫筆順輸入，只分五種筆畫：\r\n\r\n"
                 + "U = 一 橫　　I = 丨 直　　O = 丿 撇\r\n"
-                + "J = 丶 點/捺　K = 乙 折　　L = ＊ 唔肯定\r\n\r\n"
-                + "唔使打晒：見到個字就撳 Space 或者數字。\r\n"
-                + "撳一下 Shift 轉中英；Alt+Shift+T 暫停。";
+                + "J = 丶 點/捺　K = 乙 折　　L = ＊ 不確定\r\n\r\n"
+                + "不必打完：看到要的字，按 Space 或數字鍵。\r\n"
+                + "按一下 Shift 切換中英；Alt+Shift+T 暫停。";
             intro.Location = new Point(20, 16);
             intro.Size = new Size(440, 150);
             Controls.Add(intro);
@@ -111,8 +111,8 @@ namespace T5InputDesktop
             if (_step >= Targets.Length)
             {
                 _target.Text = "完成！";
-                _hint.Text = "而家可以喺任何程式打字。想再睇：右鍵系統列圖示 →「使用教學」。";
-                _closeBtn.Text = "開始用";
+                _hint.Text = "現在可在任何程式打字。如要重看：右鍵按系統列圖示 →「使用教學」。";
+                _closeBtn.Text = "開始使用";
                 return;
             }
             string ch = Targets[_step];
@@ -125,7 +125,7 @@ namespace T5InputDesktop
             List<DictEntry> codes = dict.EntriesFor(ch);
             if (codes.Count == 0)
             {
-                return "字典下載緊，等一陣…";
+                return "正在下載字典，請稍候…";
             }
             string code = codes[0].Code;
             int enough = code.Length;
@@ -138,10 +138,10 @@ namespace T5InputDesktop
                     break;
                 }
             }
-            string text = "筆順：" + InputEngine.FormatStrokeIcons(code) + "\r\n撳 " + Keys(code.Substring(0, enough));
+            string text = "筆順：" + InputEngine.FormatStrokeIcons(code) + "\r\n按 " + Keys(code.Substring(0, enough));
             return enough < code.Length
-                ? text + " 就已經見到「" + ch + "」，唔使打晒。"
-                : text + " 之後揀「" + ch + "」。";
+                ? text + " 便可看到「" + ch + "」，不必打完。"
+                : text + " 後選「" + ch + "」。";
         }
 
         private static string Keys(string code)

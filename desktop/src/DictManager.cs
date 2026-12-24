@@ -1263,7 +1263,7 @@ namespace T5InputDesktop
             DictMeta m = Meta;
             if (m == null || DictEntryCount == 0)
             {
-                return "未有字典 — 撳「更新字典」下載。";
+                return "尚未有字典 — 請按「更新字典」下載。";
             }
 
             string whenStr = m.UpdatedAt;
@@ -1315,7 +1315,7 @@ namespace T5InputDesktop
 
         private static async Task<string> Fetch(HttpClient client, string url, string label, Action<string> onProgress)
         {
-            ReportProgress(onProgress, "下載緊 " + label + "…");
+            ReportProgress(onProgress, "正在下載 " + label + "…");
             try
             {
                 return await client.GetStringAsync(url).ConfigureAwait(false);
@@ -1332,7 +1332,7 @@ namespace T5InputDesktop
         // dictionary you already have.
         public DictMeta InstallDictionary(DictSources src, Action<string> onProgress)
         {
-            ReportProgress(onProgress, "整理緊索引…");
+            ReportProgress(onProgress, "正在整理索引…");
 
             List<KeyValuePair<string, string>> rawEntries = ParseStrokeDict(src.Stroke);
             Dictionary<string, List<string>> readings = ParseCantoneseReadings(src.Chars);
@@ -1354,8 +1354,8 @@ namespace T5InputDesktop
             bool haveOld = DictEntryCount > 0 || File.Exists(EntriesPath);
             if (rawEntries.Count == 0 || (haveOld && missing.Count > 0))
             {
-                throw new InvalidDataException("下載唔齊（" + string.Join("、", missing.ToArray()) + "），"
-                    + (haveOld ? "保留原本字典。" : "未能建立字典。"));
+                throw new InvalidDataException("下載不完整（" + string.Join("、", missing.ToArray()) + "），"
+                    + (haveOld ? "保留原有字典。" : "未能建立字典。"));
             }
 
             Dictionary<string, int> charFreq = new Dictionary<string, int>(spokenChars);
@@ -1404,7 +1404,7 @@ namespace T5InputDesktop
             // An incomplete first download is usable but gets retried later.
             meta.FormatVersion = missing.Count == 0 ? FormatVersion : 0;
 
-            ReportProgress(onProgress, "儲存緊本機字典…");
+            ReportProgress(onProgress, "正在儲存字典…");
             SaveDictionaryToDisk(entries, assoc, meta);
             SetDictionaryInMemory(entries, assoc, meta);
 

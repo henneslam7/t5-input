@@ -92,7 +92,7 @@ input[type=color] { width: 40px; height: 28px; padding: 0; border: 1px solid var
     <span class="header-title">T5 筆畫輸入</span>
     <span class="copy-ok" id="copy-ok">✓ 已複製</span>
     <button id="copy-btn">複製清空</button>
-    <button id="float-btn" title="開浮動輸入窗 (Alt+Shift+T)">📌</button>
+    <button id="float-btn" title="開啟浮動輸入視窗 (Alt+Shift+T)">📌</button>
     <button id="settings-btn" title="設定">⚙</button>
 </div>
 <div class="editor-area">
@@ -109,7 +109,7 @@ input[type=color] { width: 40px; height: 28px; padding: 0; border: 1px solid var
 </div>
 <div class="key-guide" id="key-guide">
     <div class="key-grid" id="key-grid"></div>
-    <div class="key-hint">撳一下 Shift：中 / 英　·　L = ＊ 唔肯定</div>
+    <div class="key-hint">按一下 Shift：中 / 英　·　L = ＊ 不確定</div>
 </div>
 
 <div class="settings" id="settings">
@@ -127,25 +127,25 @@ input[type=color] { width: 40px; height: 28px; padding: 0; border: 1px solid var
             <button data-set="size" data-value="large">大</button>
         </div>
         <div class="row"><span class="label">主題</span>
-            <button data-set="theme" data-value="system">跟系統</button>
+            <button data-set="theme" data-value="system">跟隨系統</button>
             <button data-set="theme" data-value="dark">深色</button>
             <button data-set="theme" data-value="light">淺色</button>
             <button data-set="theme" data-value="custom">自訂</button>
         </div>
         <div class="row" id="panel-row"><span class="label">面板顏色</span></div>
-        <div class="row" id="accent-row"><span class="label">揀字顏色</span>
+        <div class="row" id="accent-row"><span class="label">選字顏色</span>
             <button data-set="accent" data-value="">預設</button>
         </div>
-        <div class="note">用最右邊個掣揀其他顏色。如果個窗突然閂咗，撳 📌 開浮動窗再揀。</div>
+        <div class="note">按最右邊的按鈕可選其他顏色。如視窗突然關閉，請按 📌 開啟浮動視窗再選。</div>
         <label class="check"><input type="checkbox" data-check="nextStroke">候選字下面顯示下一筆</label>
         <label class="check"><input type="checkbox" data-check="keyGuide">顯示按鍵提示</label>
     </div>
 
     <div class="page" data-page="typing">
-        <label class="check"><input type="checkbox" data-check="numberKeys">數字鍵 1–9 揀關聯詞</label>
-        <div class="note">關聯詞出現嗰陣想打數字，先撳 Esc。</div>
-        <label class="check"><input type="checkbox" data-check="learning">記住我揀過嘅字</label>
-        <div class="note">只存喺呢個瀏覽器。</div>
+        <label class="check"><input type="checkbox" data-check="numberKeys">用數字鍵 1–9 選關聯詞</label>
+        <div class="note">顯示關聯詞時如要輸入數字，請先按 Esc。</div>
+        <label class="check"><input type="checkbox" data-check="learning">記住我選過的字</label>
+        <div class="note">只儲存在此瀏覽器。</div>
         <div><button id="clear-learned-btn">清除記錄</button></div>
     </div>
 
@@ -164,9 +164,9 @@ input[type=color] { width: 40px; height: 28px; padding: 0; border: 1px solid var
     </div>
 
     <div class="page" data-page="dict">
-        <div class="dict-status" id="dict-status">載入緊…</div>
+        <div class="dict-status" id="dict-status">正在載入…</div>
         <button id="refresh-dict-btn" class="primary">更新字典</button>
-        <div class="note">過咗 7 日會自動更新。下載唔齊就保留原本字典。</div>
+        <div class="note">超過 7 天會自動更新。如下載不完整，會保留原有字典。</div>
     </div>
 
     <div class="status-line" id="status-line" role="status"></div>
@@ -178,7 +178,7 @@ input[type=color] { width: 40px; height: 28px; padding: 0; border: 1px solid var
         <div id="confirm-text"></div>
         <div class="confirm-actions">
             <button id="confirm-yes">清除</button>
-            <button id="confirm-no" class="primary">唔好</button>
+            <button id="confirm-no" class="primary">取消</button>
         </div>
     </div>
 </div>

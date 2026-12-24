@@ -288,7 +288,7 @@
     if (spoken.charFreq.size === 0) missing.push('粵語字頻');
     if (written.charFreq.size === 0) missing.push('書面語字頻');
     if (rawEntries.length === 0 || (haveOld && missing.length > 0)) {
-      throw new Error(`下載唔齊（${missing.join('、')}），${haveOld ? '保留原本字典' : '未能建立字典'}。`);
+      throw new Error(`下載不完整（${missing.join('、')}），${haveOld ? '保留原有字典' : '未能建立字典'}。`);
     }
 
     const charFreq = new Map(spoken.charFreq);
@@ -324,7 +324,7 @@
   async function buildDictionary(onProgress) {
     const report = (msg) => { if (onProgress) onProgress(msg); };
     const get = async (url, label) => {
-      report(`下載緊 ${label}…`);
+      report(`正在下載 ${label}…`);
       try {
         return await fetchText(url);
       } catch (e) {
@@ -340,7 +340,7 @@
       spokenFreq: await get(CANTO_FREQ_URL, '粵語字頻'),
       writtenFreq: await get(ESSAY_URL, '書面語字頻')
     };
-    report('整理緊索引…');
+    report('正在整理索引…');
     const old = await loadDictionary();
     const built = assembleDictionary(src, old.entries.length > 0);
     report(`完成：${built.meta.charCount} 個字，${built.meta.entryCount} 組編碼`);

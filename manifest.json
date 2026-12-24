@@ -16,7 +16,7 @@
   "commands": {
     "toggle-floating": {
       "suggested_key": { "default": "Alt+Shift+T" },
-      "description": "開關浮動輸入窗 Toggle floating input window"
+      "description": "開啟／關閉浮動輸入視窗 Toggle floating input window"
     }
   }
 }

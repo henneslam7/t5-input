@@ -88,14 +88,14 @@ namespace T5InputDesktop
             };
             menu.Items.Add(_miFullWidthPunct);
 
-            ToolStripMenuItem miResetPos = new ToolStripMenuItem("重設候選窗位置");
+            ToolStripMenuItem miResetPos = new ToolStripMenuItem("重設候選視窗位置");
             miResetPos.Click += delegate(object s, EventArgs e)
             {
                 _dict.Settings.UsePinnedPosition = false;
                 _dict.Settings.PinnedX = null;
                 _dict.Settings.PinnedY = null;
                 _dict.SaveSettings();
-                _toastForm.ShowToast("候選窗已重設", ToastKind.Active, 1100);
+                _toastForm.ShowToast("候選視窗已重設", ToastKind.Active, 1100);
             };
             menu.Items.Add(miResetPos);
 
@@ -450,7 +450,7 @@ namespace T5InputDesktop
                         }
                         if (!quiet)
                         {
-                            _toastForm.ShowToast(_dict.DictEntryCount > 0 ? "更新失敗，照用原本字典" : "字典下載失敗",
+                            _toastForm.ShowToast(_dict.DictEntryCount > 0 ? "更新失敗，沿用原有字典" : "字典下載失敗",
                                 ToastKind.Error, 2200);
                         }
                     }));

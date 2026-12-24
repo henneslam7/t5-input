@@ -43,7 +43,7 @@ namespace T5InputDesktop
                 {
                     DictManager settingsOnly = new DictManager();
                     settingsOnly.LoadSettings();
-                    ThemedDialog.Tell(null, settingsOnly.Settings, "T5 筆畫輸入法已經喺右下角系統列運行中。");
+                    ThemedDialog.Tell(null, settingsOnly.Settings, "T5 筆畫輸入法已在右下角系統列執行中。");
                     return 0;
                 }
 

@@ -21,7 +21,7 @@ namespace T5InputDesktop
     {
         private const string StrokeHint = "U一 I丨 O丿 J丶 K乙 L＊ · 小格=下一筆 · Space選字 · Esc取消";
         private const string PlainHint = "U一 I丨 O丿 J丶 K乙 L＊ · Space選字 · PgUp/Dn翻頁 · Esc取消";
-        private const string PickerHint = "1-9/Space選取 · PgUp/Dn翻頁 · Tab/`切Emoji · Esc取消";
+        private const string PickerHint = "1-9/Space選取 · PgUp/Dn翻頁 · Tab/`切換Emoji · Esc取消";
 
         private readonly InputEngine _engine;
         private readonly DictManager _dict;
@@ -234,7 +234,7 @@ namespace T5InputDesktop
 
             if (cands.Count == 0)
             {
-                string empty = _dict.DictEntryCount == 0 ? "字典未載入 — 請去系統列設定下載" : "無配對，撳 Backspace 改一筆";
+                string empty = _dict.DictEntryCount == 0 ? "尚未載入字典 — 請到系統列設定下載" : "沒有相符的字，按 Backspace 修改";
                 Text(g, empty, _labelFont, new Rectangle(S(6), headerH, size.Width - S(12), S(70)), t.Muted, TextFormatFlags.HorizontalCenter);
             }
             else

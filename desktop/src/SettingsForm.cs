@@ -142,7 +142,7 @@ namespace T5InputDesktop
             }
 
             MakeLabel(page, "主題", Pad, 158, null);
-            string[] themes = new string[] { "跟 Windows", "深色", "淺色", "自訂" };
+            string[] themes = new string[] { "跟隨系統", "深色", "淺色", "自訂" };
             int[] widths = new int[] { 96, 66, 66, 66 };
             int x = left;
             for (int i = 0; i < themes.Length; i++)
@@ -170,7 +170,7 @@ namespace T5InputDesktop
                 PickColor(Theme.FromRgb(_dict.Settings.PanelColor), delegate(int rgb) { UsePanelColor(rgb); ApplySettings(); });
             };
 
-            MakeLabel(page, "揀字顏色", Pad, 242, null);
+            MakeLabel(page, "選字顏色", Pad, 242, null);
             AddChoice(page, "預設", left, 236, 52,
                 delegate { return _dict.Settings.AccentColor < 0; },
                 delegate { _dict.Settings.AccentColor = -1; });
@@ -178,7 +178,7 @@ namespace T5InputDesktop
             foreach (int rgb in AccentSwatches)
             {
                 int chosen = rgb;
-                AddSwatch(page, x, 236, chosen, "揀字顏色",
+                AddSwatch(page, x, 236, chosen, "選字顏色",
                     delegate { return _dict.Settings.AccentColor == chosen; },
                     delegate { _dict.Settings.AccentColor = chosen; });
                 x += 34;
@@ -197,28 +197,28 @@ namespace T5InputDesktop
 
         private void BuildTypingPage(Panel page)
         {
-            AddCheck(page, 8, "數字鍵 1–9 揀關聯詞", _dict.Settings.RelatedNumberKeys,
+            AddCheck(page, 8, "用數字鍵 1–9 選關聯詞", _dict.Settings.RelatedNumberKeys,
                 delegate(bool on) { _dict.Settings.RelatedNumberKeys = on; });
-            MakeLabel(page, "關聯詞出現嗰陣想打數字，先撳 Esc。", Pad + 20, 32, "muted");
+            MakeLabel(page, "顯示關聯詞時如要輸入數字，請先按 Esc。", Pad + 20, 32, "muted");
 
             _punctCheck = AddCheck(page, 66, "全形標點符號", _dict.Settings.FullWidthPunctuation,
                 delegate(bool on) { _dict.Settings.FullWidthPunctuation = on; });
 
-            AddCheck(page, 100, "記住我揀過嘅字", _dict.Settings.Learning,
+            AddCheck(page, 100, "記住我選過的字", _dict.Settings.Learning,
                 delegate(bool on) { _dict.Settings.Learning = on; });
-            MakeLabel(page, "只存喺呢部電腦。", Pad + 20, 124, "muted");
+            MakeLabel(page, "只儲存在此電腦。", Pad + 20, 124, "muted");
             Button clear = MakeButton(page, "清除記錄", Pad + InnerW - 100, 102, 100, 30);
             clear.Click += HandleClearClick;
 
             MakeLabel(page, "按鍵", Pad, 170, "bold");
             string[,] keys = new string[,]
             {
-                { "U I O J K L", "一 丨 丿 丶 乙 ＊（或者 Numpad 7 8 9 4 5 6）" },
-                { "Space / 1–9", "揀字" },
+                { "U I O J K L", "一 丨 丿 丶 乙 ＊（或 Numpad 7 8 9 4 5 6）" },
+                { "Space / 1–9", "選字" },
                 { "PgUp / PgDn", "翻頁" },
                 { "Backspace / Esc", "刪一筆 / 取消" },
                 { "Shift", "中 / 英" },
-                { "`", "標點；再撳轉 Emoji" },
+                { "`", "標點；再按切換 Emoji" },
                 { "Alt+Shift+T", "暫停 / 啟用" }
             };
             for (int i = 0; i < keys.GetLength(0); i++)
@@ -230,7 +230,7 @@ namespace T5InputDesktop
 
         private void BuildWordsPage(Panel page)
         {
-            MakeLabel(page, "字（打一個）", Pad, 6, "muted");
+            MakeLabel(page, "單一個字", Pad, 6, "muted");
             MakeLabel(page, "編碼（自動）", Pad + 90, 6, "muted");
             MakeLabel(page, "粵拼", Pad + 228, 6, "muted");
 
@@ -253,7 +253,7 @@ namespace T5InputDesktop
             _userList.SelectedIndexChanged += delegate(object sender, EventArgs e) { _removeBtn.Enabled = _userList.SelectedIndex >= 0; };
             page.Controls.Add(_userList);
 
-            _emptyHint = MakeLabel(page, "仲未有自訂字。喺上面打一個字就得。", Pad + 12, 84, "hint");
+            _emptyHint = MakeLabel(page, "尚未有自訂字。請在上方輸入一個字。", Pad + 12, 84, "hint");
 
             _removeBtn = MakeButton(page, "刪除所選", Pad, 362, 110, 30);
             _removeBtn.Click += HandleRemoveClick;
@@ -273,7 +273,7 @@ namespace T5InputDesktop
             _refreshBtn.Tag = "primary";
             _refreshBtn.Click += HandleRefreshClick;
 
-            MakeLabel(page, "過咗 7 日會自動更新。下載唔齊就保留原本字典。", Pad, 212, "muted");
+            MakeLabel(page, "超過 7 天會自動更新。如下載不完整，會保留原有字典。", Pad, 212, "muted");
         }
 
         private Button MakeButton(Control parent, string text, int x, int y, int w, int h)
@@ -548,7 +548,7 @@ namespace T5InputDesktop
 
         private void HandleClearClick(object sender, EventArgs e)
         {
-            if (Confirm("清除晒學過嘅字？清咗就搵唔返。", "清除", "唔好"))
+            if (Confirm("確定清除所有學習記錄？清除後無法復原。", "清除", "取消"))
             {
                 _dict.Learned.Clear();
                 _progressLabel.Text = "已清除學習記錄。";
@@ -568,13 +568,13 @@ namespace T5InputDesktop
             {
                 _codeBox.Text = known[0].Code;
                 _jyutBox.Text = known[0].Jyutping;
-                _progressLabel.Text = "已自動填筆畫編碼，撳「加入」就得。";
+                _progressLabel.Text = "已自動填入筆畫編碼，請按「加入」。";
             }
             else
             {
                 _codeBox.Text = string.Empty;
                 _jyutBox.Text = string.Empty;
-                _progressLabel.Text = "字典冇呢個字，請自己輸入編碼（1 至 5）。";
+                _progressLabel.Text = "字典沒有此字，請自行輸入編碼（1 至 5）。";
             }
         }
 

@@ -99,7 +99,7 @@ namespace T5InputDesktop
 
             menu.Items.Add(new ToolStripSeparator());
 
-            ToolStripMenuItem miSettings = new ToolStripMenuItem("字典設定與自訂字…");
+            ToolStripMenuItem miSettings = new ToolStripMenuItem("設定…");
             miSettings.Click += delegate(object s, EventArgs e) { OpenSettings(); };
             menu.Items.Add(miSettings);
 
@@ -433,7 +433,12 @@ namespace T5InputDesktop
             _settingsForm = new SettingsForm(_dict,
                 delegate { StartDictionaryRefresh(false); },
                 delegate { return _isRefreshing; },
-                delegate { _candidateForm.SyncWithEngine(); });
+                delegate
+                {
+                    _miKeyGuide.Checked = _dict.Settings.ShowKeyGuide;
+                    _miFullWidthPunct.Checked = _dict.Settings.FullWidthPunctuation;
+                    _candidateForm.SyncWithEngine();
+                });
             _settingsForm.FormClosed += delegate(object s, FormClosedEventArgs e)
             {
                 _settingsForm = null;

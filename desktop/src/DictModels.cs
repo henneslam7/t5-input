@@ -98,7 +98,8 @@ namespace T5InputDesktop
         public int? PinnedY { get; set; }
         public bool UsePinnedPosition { get; set; }
         public int UiSize { get; set; }   // 0 small, 1 medium, 2 large
-        public int Theme { get; set; }    // 0 follow Windows, 1 dark, 2 light
+        public int Theme { get; set; }    // 0 follow Windows, 1 dark, 2 light, 3 custom
+        public int PanelColor { get; set; } // 0xRRGGBB, used when Theme is 3
         public bool ShowNextStroke { get; set; }
         public bool Learning { get; set; }
         public bool RelatedNumberKeys { get; set; }
@@ -111,6 +112,7 @@ namespace T5InputDesktop
             UsePinnedPosition = false;
             UiSize = 1;
             Theme = 0;
+            PanelColor = 0x1F2A44;
             ShowNextStroke = true;
             Learning = true;
             RelatedNumberKeys = true;

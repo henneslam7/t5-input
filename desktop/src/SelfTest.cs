@@ -209,6 +209,7 @@ namespace T5InputDesktop
                 Assert(peng.HandleKeyDown(0xC0, false, false, false, false) && !peng.IsPickerOpen, "Third backtick closes picker cleanly", ref passed, ref failed, log);
 
                 RunRegressionTests(Path.Combine(tempDir, "v11"), ref passed, ref failed, log);
+                RunColourTests(ref passed, ref failed, log);
             }
             catch (Exception ex)
             {
@@ -240,6 +241,35 @@ namespace T5InputDesktop
             {
                 engine.HandleKeyDown(key, false, false, false, false);
             }
+        }
+
+        private static void RunColourTests(ref int passed, ref int failed, StringBuilder log)
+        {
+            List<string> unreadable = new List<string>();
+            for (int r = 0; r <= 255; r += 15)
+            {
+                for (int g = 0; g <= 255; g += 15)
+                {
+                    for (int b = 0; b <= 255; b += 15)
+                    {
+                        Theme t = Theme.FromPanel(System.Drawing.Color.FromArgb(r, g, b));
+                        bool ok = Theme.Contrast(t.Text, t.Surface) >= 4.5 && Theme.Contrast(t.Text, t.Header) >= 4.5
+                            && Theme.Contrast(t.Text, t.Chip) >= 4.5 && Theme.Contrast(t.Text, t.Hover) >= 4.5
+                            && Theme.Contrast(t.Muted, t.Surface) >= 4.5 && Theme.Contrast(t.Muted, t.Header) >= 4.0
+                            && Theme.Contrast(t.OnAccent, t.Accent) >= 4.5 && Theme.Contrast(t.Accent, t.Surface) >= 2.0;
+                        if (!ok)
+                        {
+                            unreadable.Add(string.Format("#{0:X2}{1:X2}{2:X2}", r, g, b));
+                        }
+                    }
+                }
+            }
+            Assert(unreadable.Count == 0, "Any panel colour stays readable " + string.Join(" ", unreadable.GetRange(0, Math.Min(8, unreadable.Count)).ToArray()), ref passed, ref failed, log);
+
+            AppSettings s = new AppSettings();
+            s.Theme = Theme.CustomSetting;
+            s.PanelColor = 0x1E3A2F;
+            Assert(Theme.Resolve(s).Surface.ToArgb() == Theme.FromRgb(0x1E3A2F).ToArgb(), "Chosen panel colour is used", ref passed, ref failed, log);
         }
 
         private static void RunRegressionTests(string dir, ref int passed, ref int failed, StringBuilder log)

@@ -172,7 +172,7 @@ namespace T5InputDesktop
 
         public void Paint(Graphics g, Size size, int hoverIndex, bool hoverIsRelated)
         {
-            Theme t = Theme.Resolve(_dict.Settings.Theme);
+            Theme t = Theme.Resolve(_dict.Settings);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             g.Clear(t.Surface);

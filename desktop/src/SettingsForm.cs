@@ -26,6 +26,14 @@ namespace T5InputDesktop
         private Button _importBtn;
         private Button _closeBtn;
         private readonly Action _onSettingsChanged;
+        private ComboBox _themeBox;
+        private PictureBox _preview;
+        private InputEngine _previewEngine;
+        private CandidateRenderer _previewRenderer;
+
+        public bool DialogOpen { get; private set; }
+
+        private static readonly int[] PanelSwatches = new int[] { 0x1F2A44, 0x1E3A2F, 0x3B2A4A, 0x4A3426, 0xF3E9D2, 0xDCEBFA, 0xF8E1E7 };
 
         // The character box accepts T5 input; the other boxes need plain keys.
         public bool WantsChineseInput
@@ -76,7 +84,7 @@ namespace T5InputDesktop
             MaximizeBox = false;
             MinimizeBox = false;
             AutoScroll = true;
-            ClientSize = new Size(464, 790);
+            ClientSize = new Size(464, 930);
             BackColor = voidBlack;
             ForeColor = boneWhite;
             Font = new Font("Microsoft JhengHei UI", 9.5f, FontStyle.Regular);
@@ -238,9 +246,51 @@ namespace T5InputDesktop
             AppSettings current = _dict.Settings;
             AddCombo(pad, y, "大小", new string[] { "小", "中", "大" }, current.UiSize,
                 delegate(int i) { _dict.Settings.UiSize = i; });
-            AddCombo(pad + 190, y, "主題", new string[] { "跟 Windows", "深色", "淺色" }, current.Theme,
+            _themeBox = AddCombo(pad + 190, y, "主題", new string[] { "跟 Windows", "深色", "淺色", "自訂顏色" }, current.Theme,
                 delegate(int i) { _dict.Settings.Theme = i; });
-            y += 32;
+            y += 34;
+
+            Label lblColor = new Label();
+            lblColor.Text = "面板顏色";
+            lblColor.Location = new Point(pad, y + 4);
+            lblColor.AutoSize = true;
+            Controls.Add(lblColor);
+
+            int swatchX = pad + 70;
+            foreach (int rgb in PanelSwatches)
+            {
+                int chosen = rgb;
+                Button swatch = new Button();
+                swatch.FlatStyle = FlatStyle.Flat;
+                swatch.BackColor = Theme.FromRgb(chosen);
+                swatch.FlatAppearance.BorderColor = mutedGray;
+                swatch.Location = new Point(swatchX, y);
+                swatch.Size = new Size(26, 26);
+                swatch.AccessibleName = "面板顏色 #" + chosen.ToString("X6");
+                swatch.Click += delegate(object sender, EventArgs e) { UsePanelColor(chosen); };
+                Controls.Add(swatch);
+                swatchX += 31;
+            }
+
+            Button moreColors = new Button();
+            moreColors.Text = "其他顏色…";
+            moreColors.BackColor = btnDark;
+            moreColors.ForeColor = boneWhite;
+            moreColors.FlatStyle = FlatStyle.Flat;
+            moreColors.FlatAppearance.BorderColor = borderDark;
+            moreColors.Location = new Point(swatchX + 2, y - 1);
+            moreColors.Size = new Size(pad + innerW - swatchX - 2, 28);
+            moreColors.Click += HandleMoreColors;
+            Controls.Add(moreColors);
+            y += 34;
+
+            _preview = new PictureBox();
+            _preview.Location = new Point(pad, y);
+            _preview.Size = new Size(innerW, 100);
+            _preview.SizeMode = PictureBoxSizeMode.Zoom;
+            Controls.Add(_preview);
+            y += 106;
+            UpdatePreview();
 
             AddCheck(pad, y, "候選字下面顯示下一筆", current.ShowNextStroke,
                 delegate(bool on) { _dict.Settings.ShowNextStroke = on; });
@@ -292,7 +342,81 @@ namespace T5InputDesktop
             Controls.Add(_closeBtn);
         }
 
-        private void AddCombo(int x, int y, string label, string[] items, int selected, Action<int> apply)
+        private void UsePanelColor(int rgb)
+        {
+            _dict.Settings.PanelColor = rgb;
+            _dict.Settings.Theme = Theme.CustomSetting;
+            _themeBox.SelectedIndex = Theme.CustomSetting;
+            ApplySettings();
+        }
+
+        private void HandleMoreColors(object sender, EventArgs e)
+        {
+            using (ColorDialog dlg = new ColorDialog())
+            {
+                dlg.FullOpen = true;
+                dlg.Color = Theme.FromRgb(_dict.Settings.PanelColor);
+                DialogOpen = true;
+                try
+                {
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        UsePanelColor(dlg.Color.ToArgb() & 0xFFFFFF);
+                    }
+                }
+                finally
+                {
+                    DialogOpen = false;
+                }
+            }
+        }
+
+        // A sample candidate window, drawn with the current look.
+        private void UpdatePreview()
+        {
+            if (_preview == null)
+            {
+                return;
+            }
+            if (_previewEngine == null)
+            {
+                _previewEngine = new InputEngine(_dict);
+                _previewRenderer = new CandidateRenderer(_previewEngine, _dict);
+            }
+            // Re-typed each time so a freshly downloaded dictionary shows up.
+            _previewEngine.ResetTransientState();
+            _previewEngine.HandleKeyDown(0x4F, false, false, false, false); // 丿
+            _previewEngine.HandleKeyDown(0x55, false, false, false, false); // 一
+
+            Size size;
+            using (Graphics g = CreateGraphics())
+            {
+                size = _previewRenderer.Layout(g, g.DpiX / 96f);
+            }
+            Bitmap picture = new Bitmap(size.Width, size.Height);
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                _previewRenderer.Paint(g, size, -1, false);
+            }
+            Image old = _preview.Image;
+            _preview.Image = picture;
+            if (old != null)
+            {
+                old.Dispose();
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (_previewRenderer != null) _previewRenderer.Dispose();
+                if (_preview != null && _preview.Image != null) _preview.Image.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        private ComboBox AddCombo(int x, int y, string label, string[] items, int selected, Action<int> apply)
         {
             Label l = new Label();
             l.Text = label;
@@ -312,6 +436,7 @@ namespace T5InputDesktop
                 ApplySettings();
             };
             Controls.Add(box);
+            return box;
         }
 
         private void AddCheck(int x, int y, string text, bool value, Action<bool> apply)
@@ -332,6 +457,7 @@ namespace T5InputDesktop
         private void ApplySettings()
         {
             _dict.SaveSettings();
+            UpdatePreview();
             if (_onSettingsChanged != null)
             {
                 _onSettingsChanged();
@@ -377,6 +503,7 @@ namespace T5InputDesktop
 
         public void RefreshView()
         {
+            UpdatePreview();
             if (IsDisposed)
             {
                 return;
@@ -452,7 +579,10 @@ namespace T5InputDesktop
             {
                 dlg.Filter = "JSON files (*.json)|*.json|All files (*.*)|*.*";
                 dlg.Title = "匯入自訂字庫 JSON";
-                if (dlg.ShowDialog(this) != DialogResult.OK)
+                DialogOpen = true;
+                DialogResult picked = dlg.ShowDialog(this);
+                DialogOpen = false;
+                if (picked != DialogResult.OK)
                 {
                     return;
                 }

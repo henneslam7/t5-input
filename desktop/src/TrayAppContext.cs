@@ -216,6 +216,13 @@ namespace T5InputDesktop
             if (_settingsForm != null && !_settingsForm.IsDisposed && _settingsForm.Visible)
             {
                 IntPtr fg = NativeMethods.GetForegroundWindow();
+                // Its colour and file pickers need plain keys too.
+                if (_settingsForm.DialogOpen)
+                {
+                    uint pid;
+                    NativeMethods.GetWindowThreadProcessId(fg, out pid);
+                    return pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+                }
                 // Chinese input stays on in the "custom word" character box.
                 if (fg == _settingsForm.Handle && !_settingsForm.WantsChineseInput)
                 {

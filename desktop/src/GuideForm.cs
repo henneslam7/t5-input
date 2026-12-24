@@ -22,7 +22,7 @@ namespace T5InputDesktop
         public GuideForm(DictManager dict)
         {
             _dict = dict;
-            Theme t = Theme.Resolve(dict.Settings.Theme);
+            Theme t = Theme.Resolve(dict.Settings);
             SuspendLayout();
 
             Text = "T5 筆畫輸入法 — 使用教學";

@@ -8,52 +8,116 @@
     Numpad4: '4', Numpad5: '5', Numpad6: '6'
   };
   const USER_DICT_KEY = 't5_user_dict';
+  const LEARNED_KEY = 't5_learned';
+  const SETTINGS_KEY = 't5_settings';
   const MAX_RENDER = 80;
+  const RELATED_MS = 6000;
+  const LEARN_STEP = 300000;
+  const MAX_COUNT = 20;
+  const CHAR_SIZES = { small: '20px', medium: '24px', large: '30px' };
+  const PANEL_SWATCHES = ['#1f2a44', '#1e3a2f', '#3b2a4a', '#4a3426', '#f3e9d2', '#dcebfa', '#f8e1e7'];
+  const ACCENT_SWATCHES = ['#1d5fbf', '#1f7a4d', '#6b3fa0', '#d6336c', '#f08c00', '#ffd23f'];
+  const DEFAULT_SETTINGS = {
+    theme: 'system', panel: '#1f2a44', accent: '', size: 'medium',
+    nextStroke: true, keyGuide: true, numberKeys: true, learning: true
+  };
 
   // --- DOM ---
   const $ = (id) => document.getElementById(id);
   const modeBtn = $('mode-btn');
-  const copyBtn = $('copy-btn');
-  const copyOk = $('copy-ok');
-  const settingsBtn = $('settings-btn');
-  const floatBtn = $('float-btn');
   const textarea = $('textarea');
   const relatedBar = $('related-bar');
   const candidateBox = $('candidate-box');
-  const candStrokes = $('cand-strokes');
-  const candCode = $('cand-code');
   const candGrid = $('cand-grid');
   const keyGrid = $('key-grid');
-  const settingsOverlay = $('settings-overlay');
-  const dictStatus = $('dict-status');
-  const dictProgress = $('dict-progress');
+  const settingsPanel = $('settings');
+  const statusLine = $('status-line');
   const refreshDictBtn = $('refresh-dict-btn');
   const addWordForm = $('add-word-form');
-  const importInput = $('import-dict-input');
-  const closeSettingsBtn = $('close-settings-btn');
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
   // --- State ---
+  let settings = Object.assign({}, DEFAULT_SETTINGS);
   let isImeMode = true;
   let inputBuffer = '';
   let candidates = [];
   let selectionIndex = 0;
   let userDict = [];
   let dictEntries = []; // {c, k, f, j} from the online dictionary
+  let dictMeta = null;
+  let codesByChar = new Map();
   let trieRoot = null;
-  let assocIndex = {}; // leadChar -> [{w, f, s}] "what usually follows this char"
-  let relatedWords = []; // the words currently rendered in the related-bar (for number-key picking)
+  let assocIndex = {};
+  let relatedWords = []; // non-empty only while the bar is showing
+  let relatedTimer = null;
+  let learned = { c: {}, p: {} };
+  let lastLearned = null; // {prev, char}, so Backspace can take it back
+  let shiftTapped = false;
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // ---------- Settings and colours ----------
+  function applySettings() {
+    const theme = T5Theme.resolve(settings, darkQuery.matches);
+    for (const [name, value] of Object.entries(theme)) {
+      document.documentElement.style.setProperty('--' + name, value);
+    }
+    document.documentElement.style.setProperty('--char', CHAR_SIZES[settings.size] || CHAR_SIZES.medium);
+    $('key-guide').style.display = settings.keyGuide ? 'block' : 'none';
+    $('cand-footer').textContent = (settings.nextStroke ? '小格 = 下一筆　' : '') + 'Space 選字　Esc 取消';
+
+    document.querySelectorAll('[data-set]').forEach((button) => {
+      const on = settings[button.dataset.set] === button.dataset.value &&
+        (button.dataset.set !== 'panel' || settings.theme === 'custom');
+      button.classList.toggle('on', on);
+      if (button.classList.contains('swatch')) button.textContent = on ? '✓' : '';
+    });
+    document.querySelectorAll('[data-check]').forEach((box) => {
+      box.checked = Boolean(settings[box.dataset.check]);
+    });
+    if (inputBuffer) renderCandidates();
+  }
+
+  async function changeSetting(name, value) {
+    settings[name] = value;
+    if (name === 'panel') settings.theme = 'custom';
+    applySettings();
+    await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
+  }
+
+  function addSwatches(row, name, colours) {
+    for (const colour of colours) {
+      const swatch = el('button', 'swatch');
+      swatch.type = 'button';
+      swatch.dataset.set = name;
+      swatch.dataset.value = colour;
+      swatch.style.background = colour;
+      swatch.style.color = T5Theme.contrast(colour, '#ffffff') >= T5Theme.contrast(colour, '#000000') ? '#ffffff' : '#000000';
+      swatch.setAttribute('aria-label', (name === 'panel' ? '面板顏色 ' : '揀字顏色 ') + colour);
+      row.appendChild(swatch);
+    }
+    const custom = el('input');
+    custom.type = 'color';
+    custom.value = name === 'panel' ? settings.panel : (settings.accent || '#b02222');
+    custom.setAttribute('aria-label', name === 'panel' ? '其他面板顏色' : '其他揀字顏色');
+    custom.addEventListener('input', () => changeSetting(name, custom.value));
+    row.appendChild(custom);
+  }
 
   // ---------- Key guide ----------
   function buildKeyGuide() {
-    keyGrid.innerHTML = '';
-    ['1', '2', '3', '4', '5', '6'].forEach((code) => {
-      const letter = Object.keys(KEY_MAP).find((k) => KEY_MAP[k] === code) || '?';
-      const cell = document.createElement('div');
-      cell.className = 'key-cell';
+    keyGrid.textContent = '';
+    for (const [letter, code] of Object.entries(KEY_MAP)) {
+      const cell = el('div', 'key-cell');
       cell.dataset.code = code;
-      cell.innerHTML = `<span class="key-letter">${letter.toUpperCase()}</span><span class="key-stroke">${STROKE_ICONS[code]}</span>`;
+      cell.append(el('span', 'key-letter', letter.toUpperCase()), el('span', 'key-stroke', STROKE_ICONS[code]));
       keyGrid.appendChild(cell);
-    });
+    }
   }
 
   function flashKey(code) {
@@ -63,7 +127,7 @@
     setTimeout(() => cell.classList.remove('active'), 150);
   }
 
-  // ---------- Trie (fast prefix + wildcard lookup over 100k+ entries) ----------
+  // ---------- Trie ----------
   function buildTrie(entries) {
     const root = { next: {}, chars: [] };
     for (const e of entries) {
@@ -76,25 +140,19 @@
     return root;
   }
 
-  // Collect every entry reachable from `node` (used once we've walked the
-  // typed prefix, to gather all longer completions too).
   function collectAll(node, out) {
     for (const e of node.chars) out.push(e);
     for (const k in node.next) collectAll(node.next[k], out);
   }
 
   function lookup(buffer) {
-    // Walk the trie one digit at a time. '6' is a wildcard matching any of 1-5.
+    // '6' is a wildcard matching any of 1-5.
     let frontier = [trieRoot];
     for (const digit of buffer) {
       const next = [];
       for (const node of frontier) {
-        if (digit === '6') {
-          for (const d of ['1', '2', '3', '4', '5']) {
-            if (node.next[d]) next.push(node.next[d]);
-          }
-        } else if (node.next[digit]) {
-          next.push(node.next[digit]);
+        for (const d of digit === '6' ? ['1', '2', '3', '4', '5'] : [digit]) {
+          if (node.next[d]) next.push(node.next[d]);
         }
       }
       frontier = next;
@@ -105,383 +163,483 @@
     return out;
   }
 
-  // ---------- Candidate ranking ----------
-  // "Recommended / likely" ordering: exact stroke-length matches first, then
-  // by Cantonese usage frequency (from rime-cantonese), then shorter codes,
-  // then stable order. This is what actually answers "which word did I mean"
-  // instead of an arbitrary dictionary-insertion order.
+  // ---------- Ranking ----------
+  // Exact stroke count first, then your own words, then Cantonese frequency
+  // plus how often you picked the character, then shorter codes.
   function rankCandidates(buffer, matches) {
-    const sorted = matches.slice().sort((a, b) => {
-      const aExact = a.k.length === buffer.length;
-      const bExact = b.k.length === buffer.length;
-      if (aExact !== bExact) return aExact ? -1 : 1;
-      if (b.f !== a.f) return b.f - a.f;
-      if (a.k.length !== b.k.length) return a.k.length - b.k.length;
-      return 0;
-    });
+    const own = new Set(userDict.map((w) => w.c));
+    const score = (m) => m.f + (settings.learning ? (learned.c[m.c] || 0) * LEARN_STEP : 0);
+    const exact = (m) => (m.k.length === buffer.length ? 0 : 1);
+    const sorted = matches.slice().sort((a, b) =>
+      exact(a) - exact(b) ||
+      own.has(b.c) - own.has(a.c) ||
+      score(b) - score(a) ||
+      a.k.length - b.k.length);
     const seen = new Set();
-    const unique = [];
-    for (const m of sorted) {
-      if (!seen.has(m.c)) {
-        seen.add(m.c);
-        unique.push(m);
-      }
-    }
-    return unique;
+    return sorted.filter((m) => !seen.has(m.c) && seen.add(m.c));
   }
 
   function updateCandidates() {
-    relatedBar.style.display = 'none'; // composing a stroke code now — hand the UI to the candidate box
+    hideRelated();
     if (!inputBuffer) {
-      candidates = [];
-      candidateBox.style.display = 'none';
-      refreshRelatedBar();
+      closeCandidates();
       return;
     }
-    const matches = trieRoot ? lookup(inputBuffer) : [];
-    candidates = rankCandidates(inputBuffer, matches);
+    candidates = rankCandidates(inputBuffer, trieRoot ? lookup(inputBuffer) : []);
     selectionIndex = 0;
     renderCandidates();
   }
 
+  function closeCandidates() {
+    inputBuffer = '';
+    candidates = [];
+    candidateBox.style.display = 'none';
+  }
+
   function renderCandidates() {
     candidateBox.style.display = 'flex';
-    candStrokes.textContent = inputBuffer.split('').map((c) => STROKE_ICONS[c] || c).join('');
-    candCode.textContent = inputBuffer;
-    candGrid.innerHTML = '';
+    $('cand-strokes').textContent = [...inputBuffer].map((c) => STROKE_ICONS[c] || c).join('');
+    $('cand-code').textContent = inputBuffer;
+    candGrid.textContent = '';
 
     if (candidates.length === 0) {
-      const empty = document.createElement('div');
-      empty.style.cssText = 'grid-column:1/-1;text-align:center;color:#94a3b8;font-size:11px;padding:8px;';
-      empty.textContent = dictEntries.length === 0
-        ? '字典未載入 — 請去設定下載'
-        : '無配對 No match';
-      candGrid.appendChild(empty);
+      candGrid.appendChild(el('div', 'cand-empty',
+        dictEntries.length === 0 ? '字典未載入 — 請去設定下載' : '無配對，撳 Backspace 改一筆'));
       return;
     }
 
     candidates.slice(0, MAX_RENDER).forEach((c, idx) => {
-      const btn = document.createElement('button');
-      btn.className = 'cand-btn' + (idx === selectionIndex ? ' sel' : '') + (idx === 0 ? ' top' : '');
-      btn.innerHTML = `<span class="cand-char">${c.c}</span>` +
-        (c.j ? `<span class="cand-jyut">${c.j}</span>` : '') +
-        (idx < 9 ? `<span class="cand-num">${idx + 1}</span>` : '');
+      const btn = el('button', 'cand-btn' + (idx === selectionIndex ? ' sel' : ''));
+      if (idx < 9) btn.appendChild(el('span', 'cand-num', String(idx + 1)));
+      btn.append(el('span', 'cand-char', c.c), el('span', 'cand-jyut', c.j || ''));
+      if (settings.nextStroke) {
+        const next = c.k[inputBuffer.length];
+        btn.appendChild(el('span', next ? 'cand-next' : 'cand-next done', next ? STROKE_ICONS[next] : ''));
+      }
       btn.addEventListener('mousedown', (e) => e.preventDefault()); // keep textarea focus
-      btn.addEventListener('click', () => commitChar(c.c));
+      btn.addEventListener('click', () => commitText(c.c));
       candGrid.appendChild(btn);
     });
+    const selected = candGrid.children[selectionIndex];
+    if (selected) selected.scrollIntoView({ block: 'nearest' });
   }
 
-  // ---------- Commit / editing ----------
+  // ---------- Learning ----------
+  function saveLearned() {
+    chrome.storage.local.set({ [LEARNED_KEY]: learned });
+  }
+
+  function record(prev, char) {
+    if (!settings.learning) return;
+    learned.c[char] = Math.min(MAX_COUNT, (learned.c[char] || 0) + 1);
+    if (prev) {
+      const next = learned.p[prev] || (learned.p[prev] = {});
+      next[char] = Math.min(MAX_COUNT, (next[char] || 0) + 1);
+    }
+    lastLearned = { prev, char };
+  }
+
+  function undoLearned() {
+    if (!lastLearned) return;
+    const { prev, char } = lastLearned;
+    if (--learned.c[char] <= 0) delete learned.c[char];
+    if (prev && learned.p[prev] && --learned.p[prev][char] <= 0) delete learned.p[prev][char];
+    lastLearned = null;
+    saveLearned();
+  }
+
+  // Characters typed after `prev` at least twice, most frequent first.
+  function learnedNext(prev) {
+    if (!settings.learning) return [];
+    return Object.entries(learned.p[prev] || {})
+      .filter(([, n]) => n >= 2)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([char]) => char);
+  }
+
+  // ---------- Commit ----------
+  // The one or two Chinese characters just before the cursor.
+  function textContext() {
+    const before = textarea.value.slice(0, textarea.selectionStart);
+    const match = before.match(/\p{Script=Han}{1,2}$/u);
+    return match ? match[0] : '';
+  }
+
   function insertAtCursor(str) {
     const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const val = textarea.value;
-    textarea.value = val.slice(0, start) + str + val.slice(end);
-    const pos = start + str.length;
+    const value = textarea.value;
+    textarea.value = value.slice(0, start) + str + value.slice(textarea.selectionEnd);
     textarea.focus();
-    textarea.selectionStart = textarea.selectionEnd = pos;
+    textarea.selectionStart = textarea.selectionEnd = start + str.length;
   }
 
-  function commitChar(char) {
-    insertAtCursor(char);
-    inputBuffer = '';
-    candidates = [];
-    candidateBox.style.display = 'none';
-    refreshRelatedBar();
-  }
-
-  // ---------- Related words ("what usually comes after this character") ----------
-  // e.g. after committing 我, suggest 我們/我的/我是/... (ranked by real corpus
-  // frequency) as well as Cantonese-only continuations like 我哋 that a
-  // general-Chinese corpus wouldn't have. Clicking a chip inserts only the
-  // remaining characters, since the lead character is already on screen.
-  function refreshRelatedBar() {
-    if (inputBuffer) { relatedBar.style.display = 'none'; return; } // mid-stroke, candidate box owns the UI
-    const pos = textarea.selectionStart;
-    const leadChar = pos > 0 ? [...textarea.value.slice(0, pos)].pop() : null;
-    const words = leadChar ? assocIndex[leadChar] : null;
-
-    if (!words || words.length === 0) {
-      relatedWords = [];
-      relatedBar.style.display = 'none';
-      relatedBar.innerHTML = '';
-      return;
+  function commitText(text) {
+    for (const char of text) {
+      record([...textContext()].pop() || '', char);
+      insertAtCursor(char);
     }
+    saveLearned();
+    closeCandidates();
+    showRelated();
+  }
 
-    relatedWords = words.slice(0, 9); // capped to 9 so every chip has a number key
-    relatedBar.innerHTML = '';
+  // ---------- Related words ----------
+  // Shown only straight after a character is typed with strokes, and only for
+  // a few seconds, so number keys do not stay captured.
+  function hideRelated() {
+    clearTimeout(relatedTimer);
+    relatedWords = [];
+    relatedBar.style.display = 'none';
+    relatedBar.textContent = '';
+  }
+
+  function showRelated() {
+    hideRelated();
+    const context = textContext();
+    const last = [...context].pop();
+    if (!last) return;
+    relatedWords = T5Dict.getAssociations(assocIndex, context, learnedNext(last), 9);
+    if (relatedWords.length === 0) return;
+
     relatedBar.style.display = 'flex';
-
-    const label = document.createElement('span');
-    label.className = 'related-label';
-    label.textContent = '關聯:';
-    relatedBar.appendChild(label);
-
+    relatedBar.appendChild(el('span', 'related-label', '關聯'));
     relatedWords.forEach((entry, idx) => {
-      const rest = [...entry.w].slice(1).join('');
-      const btn = document.createElement('button');
-      btn.className = 'related-btn' + (entry.s === 'canto' ? ' canto' : '');
-      btn.innerHTML = `<span class="related-num">${idx + 1}</span>${rest}`;
-      btn.title = (entry.s === 'canto'
-        ? `${entry.w}　粵語口語詞 (無頻率數據)`
-        : `${entry.w}　語料出現 ${entry.f.toLocaleString()} 次`);
+      const btn = el('button', 'related-btn ' + entry.s);
+      btn.append(el('span', 'related-num', String(idx + 1)), entry.rest);
+      btn.title = entry.w;
       btn.addEventListener('mousedown', (e) => e.preventDefault());
-      btn.addEventListener('click', () => selectRelatedWord(idx));
+      btn.addEventListener('click', () => commitText(entry.rest));
       relatedBar.appendChild(btn);
     });
-  }
-
-  function selectRelatedWord(idx) {
-    const entry = relatedWords[idx];
-    if (!entry) return;
-    const rest = [...entry.w].slice(1).join('');
-    insertAtCursor(rest);
-    refreshRelatedBar(); // chain: suggest what follows the word just completed
+    relatedTimer = setTimeout(hideRelated, RELATED_MS);
   }
 
   async function copyAndClear() {
     if (!textarea.value) return;
+    const copyOk = $('copy-ok');
     try {
       await navigator.clipboard.writeText(textarea.value);
       textarea.value = '';
-      copyOk.style.opacity = '1';
-      setTimeout(() => (copyOk.style.opacity = '0'), 1500);
+      hideRelated();
+      copyOk.textContent = '✓ 已複製';
     } catch (err) {
-      alert('複製失敗 Failed to copy: ' + err.message);
+      copyOk.textContent = '複製失敗';
     }
+    copyOk.style.opacity = '1';
+    setTimeout(() => (copyOk.style.opacity = '0'), 1500);
   }
 
-  // ---------- Keyboard handling ----------
+  // ---------- Keyboard ----------
   function setImeMode(on) {
     isImeMode = on;
-    modeBtn.textContent = isImeMode ? '中 T5' : 'EN';
-    modeBtn.className = 'mode-btn ' + (isImeMode ? 'mode-on' : 'mode-off');
+    modeBtn.textContent = on ? '中 T5' : 'EN';
+    modeBtn.classList.toggle('on', on);
+    if (!on) {
+      closeCandidates();
+      hideRelated();
+    }
   }
 
   function handleKeyDown(e) {
-    // Don't hijack keystrokes meant for the settings form (add-word inputs,
-    // file picker, etc.) — only drive the IME while the editor has focus.
+    // Only drive the IME while the editor has focus.
     if (document.activeElement !== textarea) return;
 
-    const key = e.key.toLowerCase();
-
-    if (key === 'shift' && !e.repeat) {
-      setImeMode(!isImeMode);
+    // Shift switches mode only when tapped by itself (see keyup).
+    if (e.key === 'Shift') {
+      if (!e.repeat) shiftTapped = !e.ctrlKey && !e.altKey && !e.metaKey;
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && key === 'enter') {
-      e.preventDefault();
-      copyAndClear();
-      return;
-    }
-    if (!isImeMode) return;
-
-    if (e.location === 3 && NUMPAD_MAP[e.code]) {
-      e.preventDefault();
-      inputBuffer += NUMPAD_MAP[e.code];
-      flashKey(NUMPAD_MAP[e.code]);
-      updateCandidates();
-      return;
-    }
-
-    if (KEY_MAP.hasOwnProperty(key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      inputBuffer += KEY_MAP[key];
-      flashKey(KEY_MAP[key]);
-      updateCandidates();
-      return;
-    }
-
-    if (inputBuffer.length > 0) {
-      if (key === 'backspace') {
+    shiftTapped = false;
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
+        copyAndClear();
+      } else if (!['Control', 'Alt', 'Meta'].includes(e.key)) {
+        hideRelated();
+      }
+      return;
+    }
+    if (!isImeMode || e.isComposing) return;
+
+    const key = e.key.toLowerCase();
+    const numpad = e.location === 3 && NUMPAD_MAP[e.code];
+    const letter = !e.shiftKey && !e.getModifierState('CapsLock') && KEY_MAP[key];
+    if (numpad || letter) {
+      e.preventDefault();
+      inputBuffer += numpad || letter;
+      flashKey(numpad || letter);
+      updateCandidates();
+      return;
+    }
+
+    const digit = /^[1-9]$/.test(key) && e.location !== 3 ? parseInt(key, 10) - 1 : -1;
+
+    if (inputBuffer) {
+      e.preventDefault();
+      if (key === 'backspace') {
         inputBuffer = inputBuffer.slice(0, -1);
         updateCandidates();
       } else if (key === 'escape') {
-        e.preventDefault();
-        inputBuffer = '';
-        candidates = [];
-        candidateBox.style.display = 'none';
-        refreshRelatedBar();
+        closeCandidates();
       } else if (key === ' ' || key === 'enter') {
-        e.preventDefault();
-        if (candidates.length > 0) commitChar(candidates[selectionIndex].c);
-      } else if (key === 'arrowdown' || key === '=') {
-        e.preventDefault();
-        selectionIndex = Math.min(selectionIndex + 1, candidates.length - 1);
+        if (candidates.length > 0) commitText(candidates[selectionIndex].c);
+        else closeCandidates();
+      } else if (['arrowright', 'arrowdown', '='].includes(key)) {
+        selectionIndex = Math.max(0, Math.min(selectionIndex + 1, Math.min(candidates.length, MAX_RENDER) - 1));
         renderCandidates();
-      } else if (key === 'arrowup' || key === '-') {
-        e.preventDefault();
+      } else if (['arrowleft', 'arrowup', '-'].includes(key)) {
         selectionIndex = Math.max(selectionIndex - 1, 0);
         renderCandidates();
-      } else if (/^[1-9]$/.test(key) && e.location !== 3) {
-        e.preventDefault();
-        const idx = parseInt(key, 10) - 1;
-        if (idx < candidates.length) commitChar(candidates[idx].c);
+      } else if (digit >= 0 && digit < candidates.length) {
+        commitText(candidates[digit].c);
       }
-    } else if (relatedWords.length > 0) {
-      // Not mid-stroke, but the related-word bar has suggestions — number
-      // keys pick them, same as the candidate box does while composing.
-      // Esc dismisses the bar so 1-9 go back to typing literal digits.
+      return;
+    }
+
+    if (relatedWords.length > 0) {
       if (key === 'escape') {
         e.preventDefault();
-        relatedWords = [];
-        relatedBar.style.display = 'none';
-      } else if (/^[1-9]$/.test(key) && e.location !== 3) {
+        hideRelated();
+        return;
+      }
+      if (settings.numberKeys && digit >= 0 && digit < relatedWords.length) {
         e.preventDefault();
-        selectRelatedWord(parseInt(key, 10) - 1);
+        commitText(relatedWords[digit].rest);
+        return;
       }
     }
+    if (key === 'backspace') undoLearned();
+    else if (key !== 'capslock') lastLearned = null;
+    hideRelated();
   }
 
-  // ---------- Dictionary loading / settings ----------
+  function handleKeyUp(e) {
+    if (e.key === 'Shift' && shiftTapped && document.activeElement === textarea) {
+      setImeMode(!isImeMode);
+    }
+    shiftTapped = false;
+  }
+
+  // ---------- Dictionary ----------
   function formatMeta(meta) {
-    if (!meta) return '未有字典 — 撳「更新字典」落載。No dictionary yet — click "Update dictionary".';
-    const when = new Date(meta.updatedAt).toLocaleString('zh-HK');
+    if (!meta) return '未有字典 — 撳「更新字典」落載。';
     return [
-      `${meta.charCount} 字 / ${meta.entryCount} 組編碼 (連自訂 ${userDict.length})`,
-      `來源: rime-stroke + rime-cantonese + rime-essay`,
-      `粵拼覆蓋: ${meta.jyutpingMatched} 字　關聯字: ${meta.assocLeadCount}`,
-      `更新於: ${when}`
+      `${meta.charCount} 字 / ${meta.entryCount} 組編碼（另加自訂 ${userDict.length} 個）`,
+      '來源：rime-stroke + rime-cantonese（粵語字頻）+ rime-essay',
+      `粵拼覆蓋：${meta.jyutpingMatched} 字　關聯字：${meta.assocLeadCount}`,
+      `更新於：${new Date(meta.updatedAt).toLocaleString('zh-HK')}`
     ].join('\n');
   }
 
   function rebuildFullDictionary() {
-    trieRoot = buildTrie(dictEntries.concat(userDict));
-  }
-
-  async function loadUserDict() {
-    const data = await chrome.storage.local.get([USER_DICT_KEY]);
-    userDict = data[USER_DICT_KEY] || [];
-  }
-
-  async function saveUserDict() {
-    await chrome.storage.local.set({ [USER_DICT_KEY]: userDict });
+    codesByChar = new Map();
+    for (const e of dictEntries) {
+      if (!codesByChar.has(e.c)) codesByChar.set(e.c, []);
+      codesByChar.get(e.c).push(e);
+    }
+    // Your own codes borrow the frequency and jyutping the dictionary knows.
+    const own = userDict.map((w) => {
+      const known = (codesByChar.get(w.c) || [])[0];
+      return { c: w.c, k: w.k, f: known ? known.f : 0, j: w.j || (known ? known.j : '') };
+    });
+    trieRoot = buildTrie(dictEntries.concat(own));
+    $('dict-status').textContent = formatMeta(dictMeta);
+    renderWordList();
   }
 
   async function loadDictionaryIntoMemory() {
     const { entries, meta, assoc } = await T5Dict.loadDictionary();
     dictEntries = entries;
+    dictMeta = meta;
     assocIndex = assoc || {};
     rebuildFullDictionary();
-    dictStatus.textContent = formatMeta(meta);
-    return meta;
   }
 
   async function refreshDictionaryNow() {
     refreshDictBtn.disabled = true;
     try {
-      const { meta } = await T5Dict.refreshDictionary((msg) => {
-        dictProgress.textContent = msg;
+      await T5Dict.refreshDictionary((msg) => {
+        statusLine.textContent = msg;
       });
-      const loaded = await T5Dict.loadDictionary();
-      dictEntries = loaded.entries;
-      assocIndex = loaded.assoc || {};
-      rebuildFullDictionary();
-      dictStatus.textContent = formatMeta(meta);
-      dictProgress.textContent = '✓ 完成';
-      setTimeout(() => (dictProgress.textContent = ''), 3000);
+      await loadDictionaryIntoMemory();
+      statusLine.textContent = '✓ 完成';
     } catch (e) {
-      dictProgress.textContent = '失敗 Failed: ' + e.message;
+      statusLine.textContent = '失敗：' + e.message;
     } finally {
       refreshDictBtn.disabled = false;
     }
   }
 
+  // ---------- Custom words ----------
+  const isStrokeCode = (code) => /^[1-5]+$/.test(code);
+  const isOneChar = (char) => [...char].length === 1;
+
+  async function saveUserDict() {
+    await chrome.storage.local.set({ [USER_DICT_KEY]: userDict });
+    rebuildFullDictionary();
+  }
+
+  function renderWordList() {
+    const list = $('word-list');
+    list.textContent = '';
+    if (userDict.length === 0) {
+      list.appendChild(el('div', 'note', '仲未有自訂字。喺上面打一個字就得。'));
+      return;
+    }
+    userDict.forEach((word, index) => {
+      const item = el('div', 'word-item');
+      const remove = el('button', '', '刪除');
+      remove.addEventListener('click', async () => {
+        userDict.splice(index, 1);
+        await saveUserDict();
+      });
+      item.append(el('span', '', `${word.c}　[${word.k}]${word.j ? '　' + word.j : ''}`), remove);
+      list.appendChild(item);
+    });
+  }
+
+  function fillKnownCode() {
+    const { char, code, jyut } = addWordForm.elements;
+    const value = char.value.trim();
+    if (!isOneChar(value)) return;
+    const known = (codesByChar.get(value) || [])[0];
+    code.value = known ? known.k : '';
+    jyut.value = known ? known.j : '';
+    statusLine.textContent = known ? '已自動填筆畫編碼，撳「加入」就得。' : '字典冇呢個字，請自己輸入編碼（1 至 5）。';
+  }
+
+  async function addWord(e) {
+    e.preventDefault();
+    const { char, code, jyut } = addWordForm.elements;
+    const word = { c: char.value.trim(), k: code.value.trim(), f: 0, j: jyut.value.trim() };
+    if (!isOneChar(word.c) || !isStrokeCode(word.k)) {
+      statusLine.textContent = '要 1 個字，編碼只可以係 1 至 5。';
+      return;
+    }
+    userDict = userDict.filter((w) => w.c !== word.c || w.k !== word.k);
+    userDict.push(word);
+    addWordForm.reset();
+    await saveUserDict();
+    statusLine.textContent = '已加入。';
+  }
+
+  function importWords(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      try {
+        const json = JSON.parse(ev.target.result);
+        if (!Array.isArray(json)) throw new Error('要係一個 JSON array');
+        const words = json
+          .filter((w) => w && typeof w.char === 'string' && isOneChar(w.char.trim()) && isStrokeCode(String(w.code || '').trim()))
+          .map((w) => ({ c: w.char.trim(), k: String(w.code).trim(), f: 0, j: String(w.jyutping || '') }));
+        userDict = userDict.concat(words);
+        await saveUserDict();
+        statusLine.textContent = `已加入 ${words.length} 個自訂字。`;
+      } catch (err) {
+        statusLine.textContent = 'JSON 格式錯誤：' + err.message;
+      }
+      e.target.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  // ---------- Settings panel ----------
+  function showTab(name) {
+    document.querySelectorAll('[data-page]').forEach((page) => page.classList.toggle('shown', page.dataset.page === name));
+    document.querySelectorAll('[data-tab]').forEach((tab) => tab.classList.toggle('on', tab.dataset.tab === name));
+    statusLine.textContent = '';
+  }
+
+  function ask(question, onYes) {
+    const box = $('confirm');
+    $('confirm-text').textContent = question;
+    box.style.display = 'flex';
+    const close = () => (box.style.display = 'none');
+    $('confirm-yes').onclick = () => { close(); onYes(); };
+    $('confirm-no').onclick = close;
+    $('confirm-no').focus(); // the answer that changes nothing
+  }
+
+  function closeSettings() {
+    settingsPanel.style.display = 'none';
+    textarea.focus();
+  }
+
   // ---------- Wiring ----------
   function wireEvents() {
     document.body.addEventListener('keydown', handleKeyDown);
-    // Keep the related-word bar in sync with wherever the cursor actually is —
-    // covers EN-mode typing, pasting, and clicking/arrowing around the text,
-    // not just IME commits (setting textarea.value in JS doesn't fire 'input').
-    textarea.addEventListener('input', refreshRelatedBar);
-    textarea.addEventListener('click', refreshRelatedBar);
-    textarea.addEventListener('keyup', (e) => {
-      if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') refreshRelatedBar();
-    });
+    document.body.addEventListener('keyup', handleKeyUp);
+    // Typing, pasting or clicking elsewhere means the suggestions are stale.
+    textarea.addEventListener('input', hideRelated);
+    textarea.addEventListener('mousedown', () => { hideRelated(); lastLearned = null; });
+    darkQuery.addEventListener('change', applySettings);
+
     modeBtn.addEventListener('click', () => setImeMode(!isImeMode));
-    copyBtn.addEventListener('click', copyAndClear);
+    $('copy-btn').addEventListener('click', copyAndClear);
+    $('float-btn').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'openFloating' }));
 
-    floatBtn.addEventListener('click', () => {
-      chrome.runtime.sendMessage({ type: 'openFloating' });
-      // In the anchored toolbar popup, clicking anything that isn't inside
-      // it causes Chrome to close it anyway once the new window takes
-      // focus — nothing extra to do here.
+    $('settings-btn').addEventListener('click', () => {
+      closeCandidates();
+      hideRelated();
+      settingsPanel.style.display = 'flex';
+      showTab('look');
+      refreshDictBtn.blur();
+      document.querySelector('[data-tab="look"]').focus(); // keep IME keys out of the editor
     });
-
-    settingsBtn.addEventListener('click', () => {
-      settingsOverlay.style.display = 'flex';
-      refreshDictBtn.focus(); // move focus off the textarea so IME keys don't leak into the panel
-      loadDictionaryIntoMemory();
+    $('close-settings-btn').addEventListener('click', closeSettings);
+    document.querySelectorAll('[data-tab]').forEach((tab) => tab.addEventListener('click', () => showTab(tab.dataset.tab)));
+    document.querySelectorAll('[data-set]').forEach((button) => {
+      button.addEventListener('click', () => changeSetting(button.dataset.set, button.dataset.value));
     });
-    closeSettingsBtn.addEventListener('click', () => {
-      settingsOverlay.style.display = 'none';
-      textarea.focus();
+    document.querySelectorAll('[data-check]').forEach((box) => {
+      box.addEventListener('change', () => changeSetting(box.dataset.check, box.checked));
+    });
+    $('clear-learned-btn').addEventListener('click', () => {
+      ask('清除晒學過嘅字？清咗就搵唔返。', () => {
+        learned = { c: {}, p: {} };
+        lastLearned = null;
+        saveLearned();
+        statusLine.textContent = '已清除學習記錄。';
+      });
     });
     refreshDictBtn.addEventListener('click', refreshDictionaryNow);
-
-    addWordForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const char = e.target.char.value.trim();
-      const code = e.target.code.value.trim();
-      if (!char || !/^[1-5]+$/.test(code)) return;
-      userDict.push({ c: char, k: code, f: 999, j: '' }); // rank custom words high
-      await saveUserDict();
-      rebuildFullDictionary();
-      dictStatus.textContent = formatMeta((await T5Dict.loadDictionary()).meta);
-      e.target.reset();
-    });
-
-    importInput.addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async (ev) => {
-        try {
-          const json = JSON.parse(ev.target.result);
-          if (!Array.isArray(json)) throw new Error('Expected a JSON array');
-          const normalised = json
-            .filter((w) => w && w.char && /^[1-5]+$/.test(w.code || ''))
-            .map((w) => ({ c: w.char, k: w.code, f: 500, j: w.jyutping || '' }));
-          userDict = userDict.concat(normalised);
-          await saveUserDict();
-          rebuildFullDictionary();
-          alert(`已加入 ${normalised.length} 個自訂字`);
-        } catch (err) {
-          alert('JSON 格式錯誤: ' + err.message);
-        }
-      };
-      reader.readAsText(file);
-    });
+    addWordForm.addEventListener('submit', addWord);
+    addWordForm.elements.char.addEventListener('input', fillKnownCode);
+    $('import-dict-input').addEventListener('change', importWords);
   }
 
   function applyFloatingModeUi() {
-    const isFloating = new URLSearchParams(location.search).get('floating') === '1';
-    if (isFloating) {
-      // Already the pinned/floating window — the button to open another
-      // one would just be confusing, so hide it and let the title say so.
-      floatBtn.style.display = 'none';
-      document.querySelector('.header-title').textContent = 'T5 筆畫輸入 📌';
-    }
+    if (new URLSearchParams(location.search).get('floating') !== '1') return;
+    $('float-btn').style.display = 'none';
+    document.querySelector('.header-title').textContent = 'T5 筆畫輸入 📌';
+    // Fill the floating window instead of the fixed toolbar-popup size.
+    document.body.style.width = '100vw';
+    document.body.style.height = '100vh';
   }
 
   async function init() {
+    const data = await chrome.storage.local.get([SETTINGS_KEY, USER_DICT_KEY, LEARNED_KEY]);
+    Object.assign(settings, data[SETTINGS_KEY] || {});
+    userDict = data[USER_DICT_KEY] || [];
+    learned = data[LEARNED_KEY] || learned;
+
     buildKeyGuide();
-    setImeMode(true);
+    addSwatches($('panel-row'), 'panel', PANEL_SWATCHES);
+    addSwatches($('accent-row'), 'accent', ACCENT_SWATCHES);
     applyFloatingModeUi();
     wireEvents();
+    applySettings();
     textarea.focus();
 
-    await loadUserDict();
-    const meta = await loadDictionaryIntoMemory();
-    if (!meta) {
-      // First run: kick off a download right away instead of leaving the
-      // user stuck typing strokes into an empty dictionary.
-      dictStatus.textContent = '首次使用，下載緊字典…';
+    await loadDictionaryIntoMemory();
+    if (!dictMeta || T5Dict.needsRefresh(dictMeta)) {
+      // First run, or a cache from an earlier version. A failed download
+      // keeps what is there.
       await refreshDictionaryNow();
     }
-    refreshRelatedBar();
   }
 
   init();

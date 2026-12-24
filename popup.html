@@ -4,84 +4,96 @@
 <meta charset="UTF-8">
 <title>T5 Input</title>
 <style>
+:root {
+    --surface: #1a1a1c; --header: #242427; --chip: #2c2c2f; --hover: #343335; --field: #202022;
+    --border: #545250; --text: #f0eee8; --muted: #aaa7a0; --accent: #b02222; --onAccent: #fff;
+    --mark: #b02222; --ring: #b02222; --char: 24px;
+}
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
     width: 420px; height: 600px; overflow: hidden;
-    font-family: 'Noto Sans HK', 'Microsoft YaHei', 'PingFang HK', sans-serif;
-    background: #f8fafc; display: flex; flex-direction: column;
+    font-family: 'Noto Sans HK', 'Microsoft JhengHei UI', 'PingFang HK', sans-serif;
+    background: var(--surface); color: var(--text); display: flex; flex-direction: column;
     user-select: none; -webkit-user-select: none;
 }
-.header { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: #1e40af; color: white; flex-shrink: 0; gap: 8px; }
-.header-title { font-size: 12px; font-weight: 700; letter-spacing: 0.5px; white-space: nowrap; flex: 1; text-align: center; }
-.mode-btn { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 5px; border: none; cursor: pointer; transition: all 0.1s; flex-shrink: 0; }
-.mode-on  { background: white; color: #1e40af; }
-.mode-off { background: rgba(255,255,255,0.2); color: white; border: 1px solid rgba(255,255,255,0.4); }
-.hdr-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-.copy-btn { font-size: 11px; padding: 3px 9px; background: rgba(255,255,255,0.15); color: white; border: 1px solid rgba(255,255,255,0.3); border-radius: 5px; cursor: pointer; }
-.copy-btn:hover { background: rgba(255,255,255,0.28); }
-.copy-ok { font-size: 10px; color: #86efac; opacity: 0; transition: opacity 0.3s; white-space: nowrap; }
-.editor-area { flex: 1; display: flex; flex-direction: column; padding: 6px 8px 4px; position: relative; min-height: 0; gap: 4px; }
-.related-bar { display: none; align-items: center; gap: 4px; overflow-x: auto; padding: 2px 0; flex-shrink: 0; scrollbar-width: none; min-height: 30px; }
-.related-bar::-webkit-scrollbar { display: none; }
-.related-label { font-size: 10px; color: #94a3b8; white-space: nowrap; flex-shrink: 0; padding: 0 2px; }
-.related-btn { font-size: 16px; padding: 1px 8px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; cursor: pointer; color: #1e40af; white-space: nowrap; flex-shrink: 0; transition: background 0.1s; line-height: 1.4; }
-.related-btn:hover { background: #dbeafe; }
-.related-btn.canto { background: #fef3c7; border-color: #fde68a; color: #92400e; }
-.related-btn.canto:hover { background: #fde68a; }
-.related-num { font-size: 9px; opacity: 0.55; margin-right: 3px; font-family: monospace; }
-textarea { flex: 1; resize: none; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 18px; line-height: 1.65; color: #1e293b; font-family: inherit; background: white; outline: none; user-select: text; -webkit-user-select: text; min-height: 0; }
-textarea:focus { border-color: #93c5fd; box-shadow: 0 0 0 2px rgba(147,197,253,0.3); }
-.candidate-box { display: none; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 66%; background: white; border: 1.5px solid #93c5fd; border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,0.16); flex-direction: column; z-index: 20; animation: fadeUp 0.12s ease; }
-@keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-.cand-header { display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; border-bottom: 1px solid #f1f5f9; background: #f8fafc; border-radius: 10px 10px 0 0; flex-shrink: 0; }
-.cand-strokes { font-size: 22px; color: #2563eb; letter-spacing: 4px; }
-.cand-code { font-size: 10px; color: #94a3b8; font-family: monospace; }
-.cand-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 3px; padding: 5px; overflow-y: auto; flex: 1; align-content: start; }
-.cand-grid::-webkit-scrollbar { width: 3px; }
-.cand-grid::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
-.cand-btn { height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; color: #1e293b; position: relative; transition: background 0.08s; font-family: inherit; }
-.cand-btn:hover { background: #f1f5f9; }
-.cand-btn.sel { background: #2563eb; color: white; }
-.cand-btn.top::before { content: '★'; position: absolute; top: 1px; left: 2px; font-size: 7px; color: #f59e0b; }
-.cand-btn.sel.top::before { color: #fde68a; }
-.cand-char { font-size: 19px; line-height: 1; }
-.cand-jyut { font-size: 8px; opacity: 0.6; line-height: 1; }
-.cand-num { position: absolute; top: 1px; right: 2px; font-size: 8px; opacity: 0.45; }
-.cand-footer { padding: 4px 10px; background: #f8fafc; border-radius: 0 0 10px 10px; display: flex; justify-content: space-between; font-size: 10px; color: #94a3b8; flex-shrink: 0; }
-.settings-overlay { display: none; position: absolute; inset: 0; background: rgba(15,23,42,0.55); z-index: 30; align-items: center; justify-content: center; padding: 16px; }
-.settings-panel { background: white; border-radius: 12px; width: 100%; max-height: 92%; overflow-y: auto; padding: 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.25); }
-.settings-panel h2 { font-size: 13px; margin-bottom: 8px; color: #1e293b; }
-.settings-block { border-top: 1px solid #f1f5f9; padding: 10px 0; }
-.settings-block:first-of-type { border-top: none; padding-top: 0; }
-.dict-status { font-size: 11px; color: #475569; line-height: 1.6; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; }
-.dict-status a { color: #2563eb; }
-.dict-progress { font-size: 11px; color: #2563eb; min-height: 14px; margin-top: 6px; }
-.btn-primary { width: 100%; padding: 8px; background: #7c3aed; color: white; border: none; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
-.btn-primary:disabled { background: #cbd5e1; cursor: default; }
-.word-form { display: flex; gap: 4px; margin-top: 6px; }
-.word-form input { border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px; font-size: 12px; width: 0; flex: 1; }
-.word-form button { padding: 6px 10px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 12px; cursor: pointer; }
-.settings-label { font-size: 11px; font-weight: 700; color: #334155; display: block; margin-bottom: 4px; }
-.close-settings { width: 100%; margin-top: 10px; padding: 8px; background: #1e293b; color: white; border: none; border-radius: 6px; font-size: 12px; cursor: pointer; }
-.key-guide { flex-shrink: 0; background: white; border-top: 1px solid #e2e8f0; padding: 6px 8px 5px; }
+button { font-family: inherit; cursor: pointer; background: var(--chip); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; padding: 5px 10px; }
+button:hover { background: var(--hover); }
+button:disabled { opacity: 0.5; cursor: default; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+button.on, button.primary { background: var(--accent); color: var(--onAccent); border-color: var(--ring); }
+
+.header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--header); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.header-title { flex: 1; font-size: 12px; font-weight: 700; text-align: center; white-space: nowrap; }
+.copy-ok { font-size: 11px; color: var(--muted); opacity: 0; transition: opacity 0.3s; white-space: nowrap; }
+
+.editor-area { flex: 1; display: flex; flex-direction: column; padding: 6px 8px; position: relative; min-height: 0; gap: 6px; }
+.related-bar { display: none; flex-wrap: wrap; align-items: center; gap: 4px; flex-shrink: 0; min-height: 34px; }
+.related-label { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.related-btn { font-size: 17px; padding: 2px 9px; white-space: nowrap; flex-shrink: 0; }
+.related-btn.essay { color: var(--muted); }
+.related-btn.mine { box-shadow: inset 0 -2px 0 var(--mark); }
+.related-num { font-size: 10px; color: var(--muted); margin-right: 4px; font-family: monospace; }
+textarea { flex: 1; resize: none; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 18px; line-height: 1.65; color: var(--text); background: var(--field); font-family: inherit; user-select: text; -webkit-user-select: text; min-height: 0; }
+textarea:focus-visible { outline: none; border-color: var(--muted); }
+
+.candidate-box { display: none; position: absolute; left: 8px; right: 8px; bottom: 6px; height: 68%; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,0.35); flex-direction: column; z-index: 20; }
+.cand-header { display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; background: var(--header); border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; flex-shrink: 0; }
+.cand-strokes { font-size: 22px; letter-spacing: 4px; }
+.cand-code { font-size: 11px; color: var(--muted); font-family: monospace; }
+.cand-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--char) + 26px), 1fr)); gap: 3px; padding: 5px; overflow-y: auto; flex: 1; align-content: start; }
+.cand-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0 4px; background: none; border-color: transparent; position: relative; }
+.cand-btn.sel { background: var(--accent); color: var(--onAccent); border-color: var(--ring); box-shadow: 0 0 0 1px var(--ring); }
+.cand-char { font-size: var(--char); line-height: 1.1; }
+.cand-jyut { font-size: 11px; color: var(--muted); line-height: 1; min-height: 11px; }
+.cand-next { min-width: 18px; height: 16px; border: 1px solid var(--border); border-radius: 3px; font-size: 11px; line-height: 14px; font-weight: 700; }
+.cand-next.done { border: none; width: 6px; min-width: 6px; height: 6px; margin: 5px 0; border-radius: 50%; background: var(--mark); }
+.cand-num { position: absolute; top: 1px; left: 3px; font-size: 10px; font-weight: 700; color: var(--muted); font-family: monospace; }
+.cand-btn.sel .cand-jyut, .cand-btn.sel .cand-num { color: var(--onAccent); }
+.cand-btn.sel .cand-next { border-color: var(--onAccent); }
+.cand-btn.sel .cand-next.done { background: var(--onAccent); }
+.cand-empty { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 12px; padding: 12px; }
+.cand-footer { padding: 4px 10px; background: var(--header); border-radius: 0 0 10px 10px; font-size: 11px; color: var(--muted); text-align: center; flex-shrink: 0; }
+
+.key-guide { flex-shrink: 0; background: var(--header); border-top: 1px solid var(--border); padding: 6px 8px 5px; }
 .key-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; max-width: 270px; margin: 0 auto; }
-.key-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; background: white; border: 1.5px solid #e2e8f0; border-radius: 6px; padding: 3px 1px; aspect-ratio: 1; box-shadow: 0 1px 2px rgba(0,0,0,0.07); transition: all 0.08s; }
-.key-cell.active { border-color: #2563eb; background: #eff6ff; transform: translateY(1px); box-shadow: inset 0 1px 3px rgba(0,0,0,0.1); }
-.key-letter { font-size: 9px; color: #64748b; font-weight: 700; }
-.key-stroke { font-size: 15px; font-weight: 700; color: #1e293b; line-height: 1.1; }
-.key-hint { text-align: center; font-size: 9px; color: #94a3b8; margin-top: 3px; }
+.key-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--chip); border: 1px solid var(--border); border-radius: 6px; padding: 3px 1px; aspect-ratio: 1; }
+.key-cell.active { background: var(--accent); color: var(--onAccent); border-color: var(--ring); }
+.key-letter { font-size: 10px; font-weight: 700; }
+.key-stroke { font-size: 15px; font-weight: 700; line-height: 1.1; }
+.key-hint { text-align: center; font-size: 10px; color: var(--muted); margin-top: 3px; }
+
+.settings { display: none; position: absolute; inset: 0; background: var(--surface); z-index: 30; flex-direction: column; padding: 10px 12px; gap: 8px; }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.page { display: none; flex: 1; overflow-y: auto; flex-direction: column; gap: 10px; }
+.page.shown { display: flex; }
+.row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.row > .label { width: 70px; font-size: 12px; flex-shrink: 0; }
+.swatch { width: 28px; height: 28px; padding: 0; border-width: 1px; font-weight: 700; }
+.swatch.on { border: 3px solid var(--text); }
+input[type=color] { width: 40px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--chip); cursor: pointer; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.check input { margin-top: 3px; accent-color: var(--accent); }
+.note { font-size: 11px; color: var(--muted); line-height: 1.5; }
+.word-form { display: grid; grid-template-columns: 56px 1fr 90px auto; gap: 4px; }
+.word-form input { border: 1px solid var(--border); border-radius: 6px; padding: 6px; font-size: 13px; background: var(--field); color: var(--text); min-width: 0; user-select: text; -webkit-user-select: text; }
+.word-list { flex: 1; min-height: 80px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--field); padding: 4px; }
+.word-item { display: flex; justify-content: space-between; align-items: center; padding: 3px 4px; font-size: 13px; }
+.dict-status { font-size: 12px; line-height: 1.7; white-space: pre-line; }
+.status-line { font-size: 11px; color: var(--muted); min-height: 15px; }
+
+.confirm { display: none; position: absolute; inset: 0; background: rgba(0,0,0,0.55); z-index: 40; align-items: center; justify-content: center; padding: 24px; }
+.confirm-box { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--mark); border-radius: 8px; padding: 16px; width: 100%; font-size: 13px; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 </style>
 </head>
 <body>
 <div class="header">
-    <button id="mode-btn" class="mode-btn mode-on">中 T5</button>
+    <button id="mode-btn" class="on">中 T5</button>
     <span class="header-title">T5 筆畫輸入</span>
-    <div class="hdr-right">
-        <span class="copy-ok" id="copy-ok">✓ 已複製</span>
-        <button id="copy-btn" class="copy-btn">複製清空</button>
-        <button id="float-btn" class="copy-btn" title="開浮動輸入窗 (Alt+Shift+T)">📌</button>
-        <button id="settings-btn" class="copy-btn" title="字典設定">⚙</button>
-    </div>
+    <span class="copy-ok" id="copy-ok">✓ 已複製</span>
+    <button id="copy-btn">複製清空</button>
+    <button id="float-btn" title="開浮動輸入窗 (Alt+Shift+T)">📌</button>
+    <button id="settings-btn" title="設定">⚙</button>
 </div>
 <div class="editor-area">
     <div class="related-bar" id="related-bar"></div>
@@ -92,47 +104,87 @@ textarea:focus { border-color: #93c5fd; box-shadow: 0 0 0 2px rgba(147,197,253,0
             <div class="cand-code" id="cand-code"></div>
         </div>
         <div class="cand-grid" id="cand-grid"></div>
-        <div class="cand-footer">
-            <span>Space / Enter：選字</span>
-            <span>Esc：取消</span>
-        </div>
+        <div class="cand-footer" id="cand-footer">小格 = 下一筆　Space 選字　Esc 取消</div>
     </div>
 </div>
-<div class="key-guide">
+<div class="key-guide" id="key-guide">
     <div class="key-grid" id="key-grid"></div>
-    <div class="key-hint">Shift：切換模式 · 6/*：萬用符</div>
+    <div class="key-hint">撳一下 Shift：中 / 英　·　L = ＊ 唔肯定</div>
 </div>
 
-<div class="settings-overlay" id="settings-overlay">
-    <div class="settings-panel">
-        <h2>字典設定 Dictionary</h2>
+<div class="settings" id="settings">
+    <div class="tabs">
+        <button data-tab="look">外觀</button>
+        <button data-tab="typing">打字</button>
+        <button data-tab="words">自訂字</button>
+        <button data-tab="dict">字典</button>
+    </div>
 
-        <div class="settings-block">
-            <span class="settings-label">目前字典 Current dictionary</span>
-            <div class="dict-status" id="dict-status">載入緊…</div>
-            <button id="refresh-dict-btn" class="btn-primary" style="margin-top:8px;">更新字典 Update dictionary</button>
-            <div class="dict-progress" id="dict-progress"></div>
+    <div class="page" data-page="look">
+        <div class="row"><span class="label">大小</span>
+            <button data-set="size" data-value="small">小</button>
+            <button data-set="size" data-value="medium">中</button>
+            <button data-set="size" data-value="large">大</button>
         </div>
-
-        <div class="settings-block">
-            <span class="settings-label">自訂字 Add custom word</span>
-            <form id="add-word-form" class="word-form">
-                <input name="char" placeholder="字 (1 char)" maxlength="1" required>
-                <input name="code" placeholder="筆畫 1-5" pattern="[1-5]+" required>
-                <button type="submit">加</button>
-            </form>
+        <div class="row"><span class="label">主題</span>
+            <button data-set="theme" data-value="system">跟系統</button>
+            <button data-set="theme" data-value="dark">深色</button>
+            <button data-set="theme" data-value="light">淺色</button>
+            <button data-set="theme" data-value="custom">自訂</button>
         </div>
+        <div class="row" id="panel-row"><span class="label">面板顏色</span></div>
+        <div class="row" id="accent-row"><span class="label">揀字顏色</span>
+            <button data-set="accent" data-value="">預設</button>
+        </div>
+        <div class="note">用最右邊個掣揀其他顏色。如果個窗突然閂咗，撳 📌 開浮動窗再揀。</div>
+        <label class="check"><input type="checkbox" data-check="nextStroke">候選字下面顯示下一筆</label>
+        <label class="check"><input type="checkbox" data-check="keyGuide">顯示按鍵提示</label>
+    </div>
 
-        <div class="settings-block">
-            <span class="settings-label">Import JSON ([{"char":"字","code":"123"}])</span>
+    <div class="page" data-page="typing">
+        <label class="check"><input type="checkbox" data-check="numberKeys">數字鍵 1–9 揀關聯詞</label>
+        <div class="note">關聯詞出現嗰陣想打數字，先撳 Esc。</div>
+        <label class="check"><input type="checkbox" data-check="learning">記住我揀過嘅字</label>
+        <div class="note">只存喺呢個瀏覽器。</div>
+        <div><button id="clear-learned-btn">清除記錄</button></div>
+    </div>
+
+    <div class="page" data-page="words">
+        <form id="add-word-form" class="word-form">
+            <input name="char" placeholder="字" aria-label="字" required>
+            <input name="code" placeholder="筆畫 1-5（自動）" aria-label="筆畫" required>
+            <input name="jyut" placeholder="粵拼" aria-label="粵拼">
+            <button type="submit" class="primary">加入</button>
+        </form>
+        <div class="word-list" id="word-list"></div>
+        <div>
+            <div class="note">匯入 JSON（[{"char":"字","code":"123"}]）</div>
             <input type="file" id="import-dict-input" accept=".json">
         </div>
+    </div>
 
-        <button id="close-settings-btn" class="close-settings">關閉 Close</button>
+    <div class="page" data-page="dict">
+        <div class="dict-status" id="dict-status">載入緊…</div>
+        <button id="refresh-dict-btn" class="primary">更新字典</button>
+        <div class="note">過咗 7 日會自動更新。下載唔齊就保留原本字典。</div>
+    </div>
+
+    <div class="status-line" id="status-line" role="status"></div>
+    <button id="close-settings-btn">關閉</button>
+</div>
+
+<div class="confirm" id="confirm">
+    <div class="confirm-box" role="dialog" aria-modal="true">
+        <div id="confirm-text"></div>
+        <div class="confirm-actions">
+            <button id="confirm-yes">清除</button>
+            <button id="confirm-no" class="primary">唔好</button>
+        </div>
     </div>
 </div>
 
 <script src="dict-loader.js"></script>
+<script src="theme.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>

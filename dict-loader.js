@@ -1,25 +1,16 @@
 // Shared dictionary pipeline — used by both background.js and popup.js.
-// There is NO hard-coded word list in this extension. Every character/code/
-// frequency/association comes from verified open-source projects, fetched
+// There is NO hard-coded word list in this extension. Every character, code,
+// frequency and association comes from the open-source Rime projects, fetched
 // at runtime:
 //
-//   1. rime-stroke    — stroke codes (h/s/p/n/z -> 橫/直/撇/點/折 -> 1-5).
-//                        Source data: Taiwan's official CNS11643 全字庫.
+//   1. rime-stroke     — stroke codes (from Taiwan's CNS11643 全字庫).
 //                        https://github.com/rime/rime-stroke
-//   2. rime-cantonese  — jyutping pronunciation (chars) + Cantonese-only
-//                        colloquial phrases (words), e.g. 我哋/佢哋/唔該.
+//   2. rime-cantonese  — jyutping, Cantonese word list, and essay-cantonese,
+//                        the spoken Cantonese frequencies used for ranking.
 //                        https://github.com/rime/rime-cantonese
-//   3. rime-essay      — real corpus usage-frequency counts (word -> count),
-//                        the same "八股文字頻" preset data Rime itself uses
-//                        to rank candidates. Traditional-Chinese script,
-//                        general written register (covers 我們/我的/我要
-//                        as well as Cantonese function words 唔/係/冇/嘅/...
-//                        which do show up in this corpus with real counts).
+//   3. rime-essay      — written-Chinese frequencies, only a fallback for
+//                        characters the Cantonese list does not have.
 //                        https://github.com/rime/rime-essay
-//
-// rime-stroke's own data already includes Cantonese-specific characters
-// (係/唔/嘅/喺/佢/哋/嗰/冇/...) because CNS11643 covers them, so no separate
-// "Cantonese stroke" source is needed.
 
 (function (global) {
   const STROKE_SOURCE_URL =
@@ -31,14 +22,20 @@
   const ESSAY_URL =
     'https://raw.githubusercontent.com/rime/rime-essay/master/essay.txt';
 
+  const CANTO_FREQ_URL =
+    'https://raw.githubusercontent.com/rime/rime-cantonese/main/essay-cantonese.txt';
+
   const LETTER_TO_DIGIT = { h: '1', s: '2', p: '3', n: '4', z: '5' };
 
-  // How many "next word" suggestions to keep per lead character, split
-  // between the two sources (essay = real frequency, canto = colloquial
-  // coverage essay.txt lacks). The popup only renders ~10-12 of these, the
-  // rest just give the related-bar somewhere to scroll to.
-  const ASSOC_ESSAY_PER_LEAD = 15;
-  const ASSOC_CANTO_PER_LEAD = 10;
+  // Bump when the cached data changes meaning, so old caches are rebuilt.
+  const FORMAT_VERSION = 2;
+
+  const WRITTEN_FALLBACK_DIVISOR = 10;
+  const SPOKEN_PER_LEAD = 12;
+  const LISTED_PER_LEAD = 6;
+  const WRITTEN_PER_LEAD = 6;
+  const PER_PAIR = 5;
+  const PAIR_MIN_FREQ = 200;
 
   const STORAGE_KEYS = {
     ENTRIES: 't5_dict_entries',
@@ -74,23 +71,55 @@
     return entries;
   }
 
-  // rime-cantonese chars lines look like: "嘅\tge3\t8%" (char, jyutping, weight%)
-  // The weight% here is only a homophone-disambiguation hint (which
-  // character to prefer for a given jyutping syllable), NOT a general
-  // usage-frequency score — most common characters have no weight at all.
-  // We only use this file for jyutping display now; real frequency comes
-  // from rime-essay (parseEssay below).
-  function parseCantoneseChars(text) {
-    const jyutping = new Map(); // char -> jyutping string
+  // rime-cantonese chars lines look like "會\twui5\t5%". No weight means 100%.
+  // Keep every reading that shares the highest weight for each character.
+  function parseCantoneseReadings(text) {
+    const readings = new Map();
+    const best = new Map();
     for (const line of text.split('\n')) {
       if (!line || line[0] === '#') continue;
       const cols = line.split('\t');
-      if (cols.length < 2) continue;
+      if (cols.length < 2 || [...cols[0]].length !== 1) continue;
+      let weight = 100;
+      const third = (cols[2] || '').trim();
+      if (third.endsWith('%') && Number.isFinite(parseFloat(third))) weight = parseFloat(third);
       const char = cols[0];
-      if (!char || [...char].length !== 1) continue;
-      if (!jyutping.has(char)) jyutping.set(char, cols[1]);
+      if (!best.has(char) || weight > best.get(char)) {
+        best.set(char, weight);
+        readings.set(char, []);
+      }
+      if (weight >= best.get(char)) readings.get(char).push(cols[1].trim());
     }
-    return jyutping;
+    return readings;
+  }
+
+  // Where readings tie, pick the one used most in common words.
+  function pickReadings(readings, wordsText, wordFreq) {
+    const usage = new Map();
+    for (const line of (wordsText || '').split('\n')) {
+      if (!line || line[0] === '#') continue;
+      const [word, jyut] = line.split('\t');
+      if (!jyut) continue;
+      const chars = [...word];
+      const syllables = jyut.trim().split(' ');
+      if (chars.length < 2 || chars.length !== syllables.length) continue;
+      const freq = (wordFreq && wordFreq.get(word)) || 0;
+      chars.forEach((c, i) => {
+        const key = c + ' ' + syllables[i];
+        usage.set(key, (usage.get(key) || 0) + freq + 1);
+      });
+    }
+    const result = new Map();
+    for (const [char, list] of readings) {
+      let chosen = list[0];
+      let most = -1;
+      for (const reading of list) {
+        const n = usage.get(char + ' ' + reading) || 0;
+        if (n > most) { chosen = reading; most = n; }
+      }
+      result.set(char, chosen);
+    }
+    return result;
   }
 
   // rime-cantonese words lines look like: "我哋\tngo5 dei6" (word, jyutping).
@@ -133,47 +162,95 @@
     return { charFreq, phrases };
   }
 
-  // Build leadChar -> [{w: word, f: freq|0, s: 'essay'|'canto'}] so that
-  // after committing a character, popup.js can show what usually follows
-  // it. essay entries (real frequency) are ranked first per lead char;
-  // canto-only entries (colloquial, no frequency signal available) are
-  // appended after, shortest first as a weak "more general" proxy.
-  function buildAssociationIndex(essayPhrases, cantoWords) {
-    const byLead = new Map();
+  function addTo(map, key, item) {
+    let list = map.get(key);
+    if (!list) map.set(key, (list = []));
+    list.push(item);
+  }
 
-    for (const [word, freq] of essayPhrases) {
-      const lead = [...word][0];
-      let arr = byLead.get(lead);
-      if (!arr) byLead.set(lead, (arr = []));
-      arr.push({ w: word, f: freq, s: 'essay' });
+  function sortAndTrim(map, max) {
+    for (const list of map.values()) {
+      list.sort((a, b) => b.f - a.f || (a.w < b.w ? -1 : a.w > b.w ? 1 : 0));
+      if (list.length > max) list.length = max;
     }
-    for (const [, arr] of byLead) {
-      arr.sort((a, b) => b.f - a.f);
-      if (arr.length > ASSOC_ESSAY_PER_LEAD) arr.length = ASSOC_ESSAY_PER_LEAD;
-    }
+  }
 
-    const cantoByLead = new Map();
-    for (const word of cantoWords) {
-      const lead = [...word][0];
-      let arr = cantoByLead.get(lead);
-      if (!arr) cantoByLead.set(lead, (arr = []));
-      arr.push(word);
+  // Keys are one character (what usually follows it) or two characters (what
+  // completes that pair). Spoken Cantonese leads; words only found in the
+  // word list get reserved places so 我哋 and 佢哋 are not pushed off the bar.
+  function buildAssociationIndex(writtenPhrases, spokenPhrases, listedWords, charFreq) {
+    const spoken = new Map();
+    const written = new Map();
+    const listed = new Map();
+    const pairs = new Map();
+    const spokenWords = new Set();
+
+    for (const [w, f] of spokenPhrases) {
+      spokenWords.add(w);
+      const chars = [...w];
+      const item = { w, f, s: 'canto' };
+      addTo(spoken, chars[0], item);
+      if (f >= PAIR_MIN_FREQ && chars.length >= 3) addTo(pairs, chars[0] + chars[1], item);
     }
-    for (const [lead, cantoArr] of cantoByLead) {
-      cantoArr.sort((a, b) => a.length - b.length);
-      const essayArr = byLead.get(lead) || [];
-      const essayWords = new Set(essayArr.map((e) => e.w));
-      let added = 0;
-      for (const w of cantoArr) {
-        if (added >= ASSOC_CANTO_PER_LEAD) break;
-        if (essayWords.has(w)) continue;
-        essayArr.push({ w, f: 0, s: 'canto' });
-        added++;
+    const seen = new Set();
+    for (const w of listedWords) {
+      const chars = [...w];
+      if (chars.length !== 2 || spokenWords.has(w) || seen.has(w)) continue;
+      seen.add(w);
+      const f = Math.min(charFreq.get(chars[0]) || 0, charFreq.get(chars[1]) || 0);
+      addTo(listed, chars[0], { w, f, s: 'dict' });
+    }
+    for (const [w, f] of writtenPhrases) addTo(written, [...w][0], { w, f, s: 'essay' });
+
+    sortAndTrim(spoken, SPOKEN_PER_LEAD);
+    sortAndTrim(listed, LISTED_PER_LEAD);
+    sortAndTrim(written, SPOKEN_PER_LEAD);
+    sortAndTrim(pairs, PER_PAIR);
+
+    const result = {};
+    for (const lead of new Set([...spoken.keys(), ...listed.keys(), ...written.keys()])) {
+      const s = spoken.get(lead) || [];
+      const l = listed.get(lead) || [];
+      const merged = [];
+      const used = new Set();
+      const add = (items) => {
+        for (const item of items) {
+          if (!used.has(item.w)) { used.add(item.w); merged.push(item); }
+        }
+      };
+      add(s.slice(0, 2));
+      add(l.slice(0, 2));
+      add(s.slice(2));
+      add(l.slice(2));
+      add((written.get(lead) || []).filter((e) => !used.has(e.w)).slice(0, WRITTEN_PER_LEAD));
+      result[lead] = merged;
+    }
+    for (const [pair, list] of pairs) result[pair] = list;
+    return result;
+  }
+
+  // `context` is the text before the cursor; `learnedNext` lists characters you
+  // usually type after its last character. Returns [{w, f, s, rest}].
+  function getAssociations(assoc, context, learnedNext, limit) {
+    const chars = [...context];
+    if (chars.length === 0) return [];
+    const last = chars[chars.length - 1];
+    const result = [];
+    const used = new Set();
+    const add = (item, lead) => {
+      const rest = item.w.slice(lead.length);
+      if (result.length < limit && rest && !used.has(rest)) {
+        used.add(rest);
+        result.push({ w: item.w, f: item.f, s: item.s, rest });
       }
-      if (added > 0) byLead.set(lead, essayArr);
+    };
+    for (const next of learnedNext || []) add({ w: last + next, f: 0, s: 'mine' }, last);
+    if (chars.length >= 2) {
+      const pair = chars[chars.length - 2] + last;
+      for (const item of (assoc[pair] || []).slice(0, 3)) add(item, pair);
     }
-
-    return Object.fromEntries(byLead);
+    for (const item of assoc[last] || []) add(item, last);
+    return result;
   }
 
   // Keep the CJK Unified Ideographs main block (covers virtually all common
@@ -195,51 +272,32 @@
     return res.text();
   }
 
-  async function buildDictionary(onProgress) {
-    const report = (msg) => { if (onProgress) onProgress(msg); };
+  // Parses the downloaded text. A source that is missing or unreadable (for
+  // example a proxy's block page) never replaces a dictionary you already have.
+  function assembleDictionary(src, haveOld) {
+    const rawEntries = parseStrokeDict(src.stroke || '');
+    const readings = parseCantoneseReadings(src.chars || '');
+    const listedWords = parseCantoneseWords(src.words || '');
+    const spoken = parseEssay(src.spokenFreq || '');
+    const written = parseEssay(src.writtenFreq || '');
 
-    report('下載緊 rime-stroke 筆畫字典…');
-    const strokeText = await fetchText(STROKE_SOURCE_URL);
-    const rawEntries = parseStrokeDict(strokeText);
-    if (rawEntries.length === 0) {
-      throw new Error('rime-stroke returned no usable entries (format may have changed)');
+    const missing = [];
+    if (rawEntries.length === 0) missing.push('筆畫字典');
+    if (readings.size === 0) missing.push('粵拼');
+    if (listedWords.length === 0) missing.push('粵語詞組');
+    if (spoken.charFreq.size === 0) missing.push('粵語字頻');
+    if (written.charFreq.size === 0) missing.push('書面語字頻');
+    if (rawEntries.length === 0 || (haveOld && missing.length > 0)) {
+      throw new Error(`下載唔齊（${missing.join('、')}），${haveOld ? '保留原本字典' : '未能建立字典'}。`);
     }
 
-    let jyutpingMap = new Map();
-    try {
-      report('下載緊 rime-cantonese 粵拼…');
-      const charsText = await fetchText(CANTONESE_CHARS_URL);
-      jyutpingMap = parseCantoneseChars(charsText);
-    } catch (e) {
-      report('粵拼資料下載失敗：' + e.message);
+    const charFreq = new Map(spoken.charFreq);
+    for (const [char, count] of written.charFreq) {
+      if (!charFreq.has(char)) charFreq.set(char, Math.floor(count / WRITTEN_FALLBACK_DIVISOR));
     }
+    const jyutpingMap = pickReadings(readings, src.words, new Map(spoken.phrases));
 
-    let cantoWords = [];
-    try {
-      report('下載緊 rime-cantonese 粵語詞組…');
-      const wordsText = await fetchText(CANTONESE_WORDS_URL);
-      cantoWords = parseCantoneseWords(wordsText);
-    } catch (e) {
-      report('粵語詞組下載失敗：' + e.message);
-    }
-
-    let charFreq = new Map();
-    let essayPhrases = [];
-    try {
-      report('下載緊 rime-essay 真實用字頻率…');
-      const essayText = await fetchText(ESSAY_URL);
-      const parsed = parseEssay(essayText);
-      charFreq = parsed.charFreq;
-      essayPhrases = parsed.phrases;
-    } catch (e) {
-      report('用字頻率下載失敗，將用預設排序：' + e.message);
-    }
-
-    report('整理緊索引…');
-    // Keep every valid stroke-order variant for a character (some characters
-    // have more than one textbook-accepted stroke sequence) instead of
-    // silently picking one, since that mismatch was the root cause of
-    // characters being "impossible to find" before.
+    // Keep every valid stroke-order variant of a character.
     const entries = rawEntries
       .filter(([char]) => isKeptCharacter(char, jyutpingMap))
       .map(([char, code]) => ({
@@ -249,24 +307,49 @@
         j: jyutpingMap.get(char) || ''
       }));
 
-    const assoc = buildAssociationIndex(essayPhrases, cantoWords);
+    const assoc = buildAssociationIndex(written.phrases, spoken.phrases, listedWords, charFreq);
 
     const meta = {
-      strokeSource: 'rime-stroke (CNS11643 全字庫)',
-      strokeSourceUrl: STROKE_SOURCE_URL,
-      cantoneseSource: 'rime-cantonese (jyut6ping3.chars + .words)',
-      cantoneseSourceUrl: CANTONESE_WORDS_URL,
-      freqSource: 'rime-essay (真實語料用字/用詞頻率)',
-      freqSourceUrl: ESSAY_URL,
       entryCount: entries.length,
       charCount: new Set(entries.map((e) => e.c)).size,
       jyutpingMatched: jyutpingMap.size,
       assocLeadCount: Object.keys(assoc).length,
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      // An incomplete first download is usable but gets retried later.
+      formatVersion: missing.length === 0 ? FORMAT_VERSION : 0
+    };
+    return { entries, meta, assoc };
+  }
+
+  async function buildDictionary(onProgress) {
+    const report = (msg) => { if (onProgress) onProgress(msg); };
+    const get = async (url, label) => {
+      report(`下載緊 ${label}…`);
+      try {
+        return await fetchText(url);
+      } catch (e) {
+        report(`${label}下載失敗：${e.message}`);
+        return '';
+      }
     };
 
-    report(`完成：${meta.charCount} 個字，${meta.entryCount} 組編碼，${meta.assocLeadCount} 個關聯字`);
-    return { entries, meta, assoc };
+    const src = {
+      stroke: await get(STROKE_SOURCE_URL, 'rime-stroke 筆畫字典'),
+      chars: await get(CANTONESE_CHARS_URL, '粵拼'),
+      words: await get(CANTONESE_WORDS_URL, '粵語詞組'),
+      spokenFreq: await get(CANTO_FREQ_URL, '粵語字頻'),
+      writtenFreq: await get(ESSAY_URL, '書面語字頻')
+    };
+    report('整理緊索引…');
+    const old = await loadDictionary();
+    const built = assembleDictionary(src, old.entries.length > 0);
+    report(`完成：${built.meta.charCount} 個字，${built.meta.entryCount} 組編碼`);
+    return built;
+  }
+
+  function needsRefresh(meta) {
+    if (!meta || (meta.formatVersion || 0) < FORMAT_VERSION) return true;
+    return Date.now() - new Date(meta.updatedAt).getTime() > 7 * 24 * 3600 * 1000;
   }
 
   async function saveDictionary(entries, meta, assoc) {
@@ -299,10 +382,15 @@
   global.T5Dict = {
     STORAGE_KEYS,
     parseStrokeDict,
-    parseCantoneseChars,
+    FORMAT_VERSION,
+    parseCantoneseReadings,
+    pickReadings,
     parseCantoneseWords,
     parseEssay,
     buildAssociationIndex,
+    getAssociations,
+    assembleDictionary,
+    needsRefresh,
     isKeptCharacter,
     buildDictionary,
     saveDictionary,

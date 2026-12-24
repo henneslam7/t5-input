@@ -123,13 +123,15 @@ chrome.commands.onCommand.addListener((command) => {
   if (command === 'toggle-floating') toggleFloatingWindow();
 });
 
+// Downloads when there is no dictionary, or the cached one is old or in an
+// earlier format. A failed download keeps what is there.
 async function ensureDictionary() {
-  const { entries } = await T5Dict.loadDictionary();
-  if (entries.length === 0) {
+  const { entries, meta } = await T5Dict.loadDictionary();
+  if (entries.length === 0 || T5Dict.needsRefresh(meta)) {
     try {
       await T5Dict.refreshDictionary();
     } catch (e) {
-      console.error('T5: initial dictionary download failed', e);
+      console.error('T5: dictionary download failed', e);
     }
   }
 }

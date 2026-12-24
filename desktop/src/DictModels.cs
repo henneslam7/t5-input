@@ -105,6 +105,7 @@ namespace T5InputDesktop
         public bool Learning { get; set; }
         public bool RelatedNumberKeys { get; set; }
         public bool GuideSeen { get; set; }
+        public bool GameMode { get; set; } // paused until Alt+Shift+T, paused again after Enter or Esc
 
         public AppSettings()
         {
@@ -119,6 +120,7 @@ namespace T5InputDesktop
             Learning = true;
             RelatedNumberKeys = true;
             GuideSeen = false;
+            GameMode = false;
         }
     }
 

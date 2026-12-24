@@ -285,6 +285,11 @@ namespace T5InputDesktop
             {
                 ResetTransientState();
             }
+            else if (_dict.Settings.GameMode)
+            {
+                // Asking for T5 in a game always means Chinese.
+                _isChineseMode = true;
+            }
             RaiseModeChanged(_isEnabled ? (_isChineseMode ? "中 T5" : "EN") : "T5 已暫停", _isChineseMode, _isEnabled);
             RaiseStateChanged();
         }
@@ -473,6 +478,17 @@ namespace T5InputDesktop
 
         public bool HandleKeyDown(int vkCode, bool ctrl, bool alt, bool win, bool shift)
         {
+            // Game mode: sending or cancelling a chat line hands the keys back.
+            // The game still receives the Enter or Esc.
+            if (_isEnabled && _dict.Settings.GameMode && !alt && !win
+                && (vkCode == NativeMethods.VK_RETURN || vkCode == NativeMethods.VK_ESCAPE)
+                && _inputBuffer.Length == 0 && !IsPickerOpen
+                && !(vkCode == NativeMethods.VK_ESCAPE && _relatedWords.Count > 0))
+            {
+                SetEnabled(false);
+                return false;
+            }
+
             if (!_isEnabled || !_isChineseMode || ctrl || alt || win)
             {
                 return IsModifierKey(vkCode) ? false : PassThrough(vkCode);

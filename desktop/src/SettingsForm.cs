@@ -52,6 +52,8 @@ namespace T5InputDesktop
         private CheckBox _relatedNumCheck;
         private Label _relatedHintLbl;
         private CheckBox _punctCheck;
+        private CheckBox _gameCheck;
+        private Label _gameHintLbl;
         private CheckBox _learnCheck;
         private Label _learnHintLbl;
         private Button _clearLearnBtn;
@@ -280,6 +282,10 @@ namespace T5InputDesktop
             _punctCheck = AddCheck(page, "全形標點符號", _dict.Settings.FullWidthPunctuation,
                 delegate(bool on) { _dict.Settings.FullWidthPunctuation = on; });
 
+            _gameCheck = AddCheck(page, "遊戲模式", _dict.Settings.GameMode,
+                delegate(bool on) { _dict.Settings.GameMode = on; });
+            _gameHintLbl = MakeLabel(page, "平時暫停。按 Alt+Shift+T 才打字；按 Enter 或 Esc 後自動暫停。", "muted");
+
             _learnCheck = AddCheck(page, "記住我選過的字", _dict.Settings.Learning,
                 delegate(bool on) { _dict.Settings.Learning = on; });
             _learnHintLbl = MakeLabel(page, "只儲存在此電腦。", "muted");
@@ -496,6 +502,12 @@ namespace T5InputDesktop
             _punctCheck.Location = new Point(pad, y);
             y += _punctCheck.Height + S(16);
 
+            _gameCheck.Location = new Point(pad, y);
+            y += _gameCheck.Height + S(4);
+            _gameHintLbl.MaximumSize = new Size(Math.Max(S(180), pageW - S(20)), 0);
+            _gameHintLbl.Location = new Point(pad + S(20), y);
+            y += _gameHintLbl.Height + S(16);
+
             int clearW = S(96);
             int clearH = S(30);
             _clearLearnBtn.SetBounds(pad + pageW - clearW, y, clearW, clearH);
@@ -652,6 +664,7 @@ namespace T5InputDesktop
         {
             _keyGuideCheck.Checked = _dict.Settings.ShowKeyGuide;
             _punctCheck.Checked = _dict.Settings.FullWidthPunctuation;
+            _gameCheck.Checked = _dict.Settings.GameMode;
         }
 
         private CheckBox AddCheck(Control parent, string text, bool value, Action<bool> apply)

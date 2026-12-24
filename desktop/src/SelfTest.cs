@@ -352,6 +352,32 @@ namespace T5InputDesktop
             Assert(!engine.HandleKeyDown(0x55, false, false, false, false) && engine.InputBuffer == "", "Caps Lock lets letters through", ref passed, ref failed, log);
             engine.CapsLockOn = false;
 
+            // Game mode: paused until asked for, paused again once the chat line is sent
+            const int enter = NativeMethods.VK_RETURN, esc = NativeMethods.VK_ESCAPE;
+            dm.Settings.GameMode = true;
+            InputEngine game = new InputEngine(dm);
+            game.SetEnabled(false);
+            Assert(!game.HandleKeyDown(0x55, false, false, false, false) && !game.HandleKeyDown(enter, false, false, false, false) && !game.IsEnabled,
+                "Game mode: keys go to the game while paused", ref passed, ref failed, log);
+            game.SetEnabled(true);
+            Press(game, 0x55);
+            Assert(game.HandleKeyDown(enter, false, false, false, false) && game.IsEnabled,
+                "Game mode: Enter that picks a word does not pause", ref passed, ref failed, log);
+            Assert(!game.HandleKeyDown(enter, false, false, false, false) && !game.IsEnabled,
+                "Game mode: Enter that sends the line pauses and reaches the game", ref passed, ref failed, log);
+            game.SetEnabled(true);
+            game.SetChineseMode(false);
+            Assert(!game.HandleKeyDown(esc, false, false, false, false) && !game.IsEnabled,
+                "Game mode: Esc that closes the chat pauses", ref passed, ref failed, log);
+            game.SetEnabled(true);
+            Assert(game.IsChineseMode, "Game mode: switching T5 back on starts in Chinese", ref passed, ref failed, log);
+            Press(game, 0x55);
+            Assert(game.HandleKeyDown(esc, false, false, false, false) && game.IsEnabled && game.InputBuffer == "",
+                "Game mode: Esc while composing only clears the strokes", ref passed, ref failed, log);
+            dm.Settings.GameMode = false;
+            game.HandleKeyDown(enter, false, false, false, false);
+            Assert(game.IsEnabled, "Without game mode, Enter never pauses", ref passed, ref failed, log);
+
             // Suggestions use the last two characters
             engine.ResetTransientState();
             dm.Learned.Clear();

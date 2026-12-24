@@ -268,6 +268,10 @@ namespace T5InputDesktop
                 {
                     g.FillPath(b, path);
                 }
+                if (selected)
+                {
+                    OutlineIfFaint(g, t, r);
+                }
             }
             Color main = selected ? t.OnAccent : t.Text;
             Color sub = selected ? t.OnAccent : t.Muted;
@@ -298,10 +302,23 @@ namespace T5InputDesktop
             else
             {
                 // All strokes of this character have been typed.
-                using (SolidBrush b = new SolidBrush(selected ? t.OnAccent : t.Accent))
+                using (SolidBrush b = new SolidBrush(selected ? t.OnAccent : t.Mark))
                 {
                     g.FillEllipse(b, r.Left + r.Width / 2 - S(3), r.Top + S(61), S(6), S(6));
                 }
+            }
+        }
+
+        private void OutlineIfFaint(Graphics g, Theme t, Rectangle r)
+        {
+            if (t.AccentStandsOut)
+            {
+                return;
+            }
+            using (GraphicsPath path = RoundedRect(r, S(5)))
+            using (Pen p = new Pen(t.Text, S(2)))
+            {
+                g.DrawPath(p, path);
             }
         }
 
@@ -314,6 +331,7 @@ namespace T5InputDesktop
                 {
                     g.FillPath(b, path);
                 }
+                OutlineIfFaint(g, t, r);
             }
             Text(g, label, _labelFont, r, active ? t.OnAccent : t.Muted, TextFormatFlags.HorizontalCenter);
         }
@@ -340,7 +358,7 @@ namespace T5InputDesktop
                 }
                 if (entry.Source == "mine")
                 {
-                    using (SolidBrush b = new SolidBrush(t.Accent))
+                    using (SolidBrush b = new SolidBrush(t.Mark))
                     {
                         g.FillRectangle(b, r.Left + S(5), r.Bottom - S(3), r.Width - S(10), S(2));
                     }

@@ -100,6 +100,7 @@ namespace T5InputDesktop
         public int UiSize { get; set; }   // 0 small, 1 medium, 2 large
         public int Theme { get; set; }    // 0 follow Windows, 1 dark, 2 light, 3 custom
         public int PanelColor { get; set; } // 0xRRGGBB, used when Theme is 3
+        public int AccentColor { get; set; } // 0xRRGGBB highlight, -1 = default
         public bool ShowNextStroke { get; set; }
         public bool Learning { get; set; }
         public bool RelatedNumberKeys { get; set; }
@@ -113,6 +114,7 @@ namespace T5InputDesktop
             UiSize = 1;
             Theme = 0;
             PanelColor = 0x1F2A44;
+            AccentColor = -1;
             ShowNextStroke = true;
             Learning = true;
             RelatedNumberKeys = true;

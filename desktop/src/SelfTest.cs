@@ -270,6 +270,22 @@ namespace T5InputDesktop
             s.Theme = Theme.CustomSetting;
             s.PanelColor = 0x1E3A2F;
             Assert(Theme.Resolve(s).Surface.ToArgb() == Theme.FromRgb(0x1E3A2F).ToArgb(), "Chosen panel colour is used", ref passed, ref failed, log);
+
+            AppSettings a = new AppSettings();
+            a.Theme = 1;
+            System.Drawing.Color usualRed = Theme.Dark.Accent;
+            bool labelsReadable = true;
+            bool marksVisible = true;
+            for (int rgb = 0; rgb <= 0xFFFFFF; rgb += 0x040B17)
+            {
+                a.AccentColor = rgb;
+                Theme t = Theme.Resolve(a);
+                labelsReadable &= t.Accent.ToArgb() == Theme.FromRgb(rgb).ToArgb() && Theme.Contrast(t.OnAccent, t.Accent) >= 4.5;
+                marksVisible &= Theme.Contrast(t.Mark, t.Surface) >= 2.0;
+            }
+            Assert(labelsReadable, "Chosen highlight colour is used and its text stays readable", ref passed, ref failed, log);
+            Assert(marksVisible, "Marks stay visible with any highlight colour", ref passed, ref failed, log);
+            Assert(Theme.Dark.Accent == usualRed, "Built-in themes are not changed by a custom highlight", ref passed, ref failed, log);
         }
 
         private static void RunRegressionTests(string dir, ref int passed, ref int failed, StringBuilder log)

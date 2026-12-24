@@ -34,6 +34,7 @@ namespace T5InputDesktop
         public bool DialogOpen { get; private set; }
 
         private static readonly int[] PanelSwatches = new int[] { 0x1F2A44, 0x1E3A2F, 0x3B2A4A, 0x4A3426, 0xF3E9D2, 0xDCEBFA, 0xF8E1E7 };
+        private static readonly int[] AccentSwatches = new int[] { 0x1D5FBF, 0x1F7A4D, 0x6B3FA0, 0xD6336C, 0xF08C00, 0xFFD23F };
 
         // The character box accepts T5 input; the other boxes need plain keys.
         public bool WantsChineseInput
@@ -84,7 +85,7 @@ namespace T5InputDesktop
             MaximizeBox = false;
             MinimizeBox = false;
             AutoScroll = true;
-            ClientSize = new Size(464, 930);
+            ClientSize = new Size(464, 964);
             BackColor = voidBlack;
             ForeColor = boneWhite;
             Font = new Font("Microsoft JhengHei UI", 9.5f, FontStyle.Regular);
@@ -284,6 +285,51 @@ namespace T5InputDesktop
             Controls.Add(moreColors);
             y += 34;
 
+            Label lblAccent = new Label();
+            lblAccent.Text = "揀字顏色";
+            lblAccent.Location = new Point(pad, y + 4);
+            lblAccent.AutoSize = true;
+            Controls.Add(lblAccent);
+
+            int accentX = pad + 70;
+            foreach (int rgb in AccentSwatches)
+            {
+                int chosen = rgb;
+                Button swatch = new Button();
+                swatch.FlatStyle = FlatStyle.Flat;
+                swatch.BackColor = Theme.FromRgb(chosen);
+                swatch.FlatAppearance.BorderColor = mutedGray;
+                swatch.Location = new Point(accentX, y);
+                swatch.Size = new Size(26, 26);
+                swatch.AccessibleName = "揀字顏色 #" + chosen.ToString("X6");
+                swatch.Click += delegate(object sender, EventArgs e) { UseAccentColor(chosen); };
+                Controls.Add(swatch);
+                accentX += 31;
+            }
+
+            Button defaultAccent = new Button();
+            defaultAccent.Text = "預設";
+            defaultAccent.BackColor = btnDark;
+            defaultAccent.ForeColor = boneWhite;
+            defaultAccent.FlatStyle = FlatStyle.Flat;
+            defaultAccent.FlatAppearance.BorderColor = borderDark;
+            defaultAccent.Location = new Point(accentX + 2, y - 1);
+            defaultAccent.Size = new Size(48, 28);
+            defaultAccent.Click += delegate(object sender, EventArgs e) { UseAccentColor(-1); };
+            Controls.Add(defaultAccent);
+
+            Button moreAccent = new Button();
+            moreAccent.Text = "其他…";
+            moreAccent.BackColor = btnDark;
+            moreAccent.ForeColor = boneWhite;
+            moreAccent.FlatStyle = FlatStyle.Flat;
+            moreAccent.FlatAppearance.BorderColor = borderDark;
+            moreAccent.Location = new Point(accentX + 54, y - 1);
+            moreAccent.Size = new Size(pad + innerW - accentX - 54, 28);
+            moreAccent.Click += HandleMoreAccent;
+            Controls.Add(moreAccent);
+            y += 34;
+
             _preview = new PictureBox();
             _preview.Location = new Point(pad, y);
             _preview.Size = new Size(innerW, 100);
@@ -350,18 +396,34 @@ namespace T5InputDesktop
             ApplySettings();
         }
 
+        private void UseAccentColor(int rgb)
+        {
+            _dict.Settings.AccentColor = rgb;
+            ApplySettings();
+        }
+
         private void HandleMoreColors(object sender, EventArgs e)
+        {
+            PickColor(Theme.FromRgb(_dict.Settings.PanelColor), UsePanelColor);
+        }
+
+        private void HandleMoreAccent(object sender, EventArgs e)
+        {
+            PickColor(Theme.Resolve(_dict.Settings).Accent, UseAccentColor);
+        }
+
+        private void PickColor(Color current, Action<int> use)
         {
             using (ColorDialog dlg = new ColorDialog())
             {
                 dlg.FullOpen = true;
-                dlg.Color = Theme.FromRgb(_dict.Settings.PanelColor);
+                dlg.Color = current;
                 DialogOpen = true;
                 try
                 {
                     if (dlg.ShowDialog(this) == DialogResult.OK)
                     {
-                        UsePanelColor(dlg.Color.ToArgb() & 0xFFFFFF);
+                        use(dlg.Color.ToArgb() & 0xFFFFFF);
                     }
                 }
                 finally

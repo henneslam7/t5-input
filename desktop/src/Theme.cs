@@ -57,6 +57,32 @@ namespace T5InputDesktop
         // AppSettings.Theme: 0 follow Windows, 1 dark, 2 light, 3 your own panel colour
         public static Theme Resolve(AppSettings settings)
         {
+            Theme panel = ResolvePanel(settings);
+            if (settings.AccentColor < 0)
+            {
+                return panel;
+            }
+            // A copy, so the shared Dark and Light themes are never changed.
+            Theme t = (Theme)panel.MemberwiseClone();
+            t.Accent = FromRgb(settings.AccentColor);
+            t.OnAccent = Contrast(t.Accent, Color.White) >= Contrast(t.Accent, Color.Black) ? Color.White : Color.Black;
+            return t;
+        }
+
+        // False when the highlight colour is too close to the panel to see by itself.
+        public bool AccentStandsOut
+        {
+            get { return Contrast(Accent, Surface) >= 2.0; }
+        }
+
+        // Colour for small marks drawn straight on the panel.
+        public Color Mark
+        {
+            get { return AccentStandsOut ? Accent : Text; }
+        }
+
+        private static Theme ResolvePanel(AppSettings settings)
+        {
             if (settings.Theme == CustomSetting) return FromPanel(FromRgb(settings.PanelColor));
             if (settings.Theme == 1) return Dark;
             if (settings.Theme == 2) return Light;

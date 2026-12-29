@@ -235,6 +235,17 @@ namespace T5InputDesktop
             return failed == 0 ? 0 : 1;
         }
 
+#if HOME
+        private static TipRequest Request(int type, int vk, int mods)
+        {
+            TipRequest request = new TipRequest();
+            request.Type = type;
+            request.Vk = vk;
+            request.Mods = mods;
+            return request;
+        }
+#endif
+
         private static void Press(InputEngine engine, params int[] keys)
         {
             foreach (int key in keys)
@@ -378,6 +389,23 @@ namespace T5InputDesktop
             dm.Settings.GameMode = false;
             game.HandleKeyDown(enter, false, false, false, false);
             Assert(game.IsEnabled, "Without game mode, Enter never pauses", ref passed, ref failed, log);
+
+            // Keys sent by the text service
+            InputEngine served = new InputEngine(dm);
+            TipHandler tip = new TipHandler(served);
+            List<string> clicked = new List<string>();
+            served.CommitText += delegate(string s) { if (!tip.Collect(s)) clicked.Add(s); };
+            Assert(tip.Handle(Request(TipHandler.Key, 0x55, 0), false).Eaten, "Text service: a stroke key is taken", ref passed, ref failed, log);
+            TipReply sent = tip.Handle(Request(TipHandler.Key, 0x20, 0), false);
+            Assert(sent.Eaten && sent.Text == "一" && clicked.Count == 0, "Text service: Space returns the word to type", ref passed, ref failed, log);
+            served.ResetTransientState();
+            Assert(!tip.Handle(Request(TipHandler.Key, 0x55, TipHandler.Ctrl), false).Eaten, "Text service: Ctrl shortcuts reach the program", ref passed, ref failed, log);
+            Assert(!tip.Handle(Request(TipHandler.Key, 0x55, TipHandler.Caps), false).Eaten, "Text service: Caps Lock letters reach the program", ref passed, ref failed, log);
+            Assert(!tip.Handle(Request(TipHandler.Key, 0x55, 0), true).Eaten, "Text service: T5 settings keys are left alone", ref passed, ref failed, log);
+            tip.Handle(Request(TipHandler.ShiftTap, 0, 0), false);
+            Assert(!served.IsChineseMode && !tip.Handle(Request(TipHandler.Key, 0x55, 0), false).Eaten, "Text service: Shift tap switches to English", ref passed, ref failed, log);
+            tip.Handle(Request(TipHandler.Toggle, 0, 0), false);
+            Assert(!served.IsEnabled, "Text service: Alt+Shift+T pauses", ref passed, ref failed, log);
 #else
             // The company edition has no game mode, whatever settings.json says
             dm.Settings.GameMode = true;

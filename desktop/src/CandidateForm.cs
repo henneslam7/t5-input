@@ -122,6 +122,11 @@ namespace T5InputDesktop
             Invalidate();
         }
 
+#if HOME
+        // Where the program says its caret is, in screen pixels.
+        public Rectangle ProgramCaret { get; set; }
+#endif
+
         public void PositionNearActiveCaret()
         {
             if (_isDragging)
@@ -137,6 +142,20 @@ namespace T5InputDesktop
                 Location = ClampToWorkArea(pinned.X, pinned.Y, Width, Height, s.WorkingArea);
                 return;
             }
+
+#if HOME
+            if (ProgramCaret.Height > 0)
+            {
+                Rectangle area = Screen.FromRectangle(ProgramCaret).WorkingArea;
+                int y = ProgramCaret.Bottom + 6;
+                if (y + Height > area.Bottom)
+                {
+                    y = ProgramCaret.Top - Height - 6;
+                }
+                Location = ClampToWorkArea(ProgramCaret.Left, y, Width, Height, area);
+                return;
+            }
+#endif
 
             IntPtr fg = NativeMethods.GetForegroundWindow();
             Rectangle workArea = Screen.PrimaryScreen.WorkingArea;

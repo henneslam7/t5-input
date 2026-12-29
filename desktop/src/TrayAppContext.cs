@@ -12,7 +12,12 @@ namespace T5InputDesktop
         private readonly InputEngine _engine;
         private readonly CandidateForm _candidateForm;
         private readonly StatusToastForm _toastForm;
+#if HOME
+        private readonly TipServer _server;
+        private readonly TipHandler _tip;
+#else
         private readonly KeyboardHook _hook;
+#endif
         private readonly NotifyIcon _trayIcon;
         private readonly Timer _fgWatchTimer;
         private readonly Timer _housekeepingTimer;
@@ -51,6 +56,9 @@ namespace T5InputDesktop
             _candidateForm = new CandidateForm(_engine, _dict);
             _toastForm = new StatusToastForm(_dict);
 
+#if HOME
+            _tip = new TipHandler(_engine);
+#endif
             _engine.CommitText += HandleCommitText;
             _engine.StateChanged += HandleEngineStateChanged;
             _engine.ModeChanged += HandleModeChanged;
@@ -176,8 +184,24 @@ namespace T5InputDesktop
 
             UpdateTrayVisuals();
 
+#if HOME
+            // Keys arrive from the text service, so there is no keyboard hook.
+            _server = new TipServer(delegate(TipRequest request)
+            {
+                if (request.Type == TipHandler.Key)
+                {
+                    _candidateForm.ProgramCaret = request.Caret;
+                }
+                return _tip.Handle(request, ShouldBypassHook());
+            });
+            if (!_server.Start())
+            {
+                _toastForm.ShowToast("T5 無法啟動輸入法服務", ToastKind.Neutral, 2500);
+            }
+#else
             _hook = new KeyboardHook(_engine, ShouldBypassHook);
             _hook.Install();
+#endif
 
             if (_dict.DictEntryCount == 0)
             {
@@ -257,6 +281,12 @@ namespace T5InputDesktop
             {
                 return;
             }
+#if HOME
+            if (_tip.Collect(text))
+            {
+                return; // goes back to the text service with the reply
+            }
+#endif
             _candidateForm.BeginInvoke(new Action(delegate
             {
                 NativeMethods.SendUnicodeText(text);
@@ -500,7 +530,11 @@ namespace T5InputDesktop
             _fgWatchTimer.Dispose();
             _housekeepingTimer.Stop();
             _housekeepingTimer.Dispose();
+#if HOME
+            _server.Dispose();
+#else
             _hook.Dispose();
+#endif
             _dict.Learned.SaveIfDirty();
             if (_guideForm != null && !_guideForm.IsDisposed)
             {

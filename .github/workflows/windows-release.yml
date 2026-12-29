@@ -48,6 +48,38 @@ jobs:
           path: desktop/release/T5Input-Windows.zip
           if-no-files-found: error
 
+      - name: Build the home edition
+        run: |
+          .\package-home.ps1
+          Copy-Item (Get-ChildItem release\T5Input-Home-v*.zip).FullName release\T5Input-Home.zip
+
+      - name: Self-test the home edition
+        run: |
+          $p = Start-Process .\home-build\T5Input.exe -ArgumentList '--self-test',"$PWD\home-test.log" -Wait -PassThru
+          Get-Content home-test.log -Encoding UTF8
+          if ($p.ExitCode -ne 0) { throw "Home self-test failed" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: T5Input-Home
+          path: desktop/release/T5Input-Home.zip
+          if-no-files-found: error
+
+      - name: Install it and type with it
+        run: |
+          $setup = Join-Path $PWD 'release\T5Input-Home\setup.ps1'
+          powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Unattended
+          if ($LASTEXITCODE -ne 0) { throw "Install failed" }
+          $app = Join-Path $env:ProgramFiles 'T5Input'
+          Start-Process (Join-Path $app 'T5Input.exe') -ArgumentList '--background'
+          Start-Sleep -Seconds 6
+          $p = Start-Process .\home-build\obj\t5e2e.exe -NoNewWindow -PassThru -RedirectStandardOutput e2e.log
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); Get-Content e2e.log; throw "Typing test hung" }
+          Get-Content e2e.log
+          $failed = $p.ExitCode
+          powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Remove -Unattended
+          if ($failed -ne 0) { throw "Typing test failed" }
+
   release:
     needs: build
     if: github.ref == 'refs/heads/main'

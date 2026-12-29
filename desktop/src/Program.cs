@@ -41,6 +41,10 @@ namespace T5InputDesktop
             {
                 if (!createdNew)
                 {
+                    if (args != null && args.Length > 0 && args[0] == "--background")
+                    {
+                        return 0; // started again by the text service or at sign-in
+                    }
                     DictManager settingsOnly = new DictManager();
                     settingsOnly.LoadSettings();
                     ThemedDialog.Tell(null, settingsOnly.Settings, "T5 筆畫輸入法已在右下角系統列執行中。");

@@ -10,7 +10,15 @@ namespace T5InputDesktop
 {
     internal static partial class Program
     {
+        // Shared by both editions, so only one of them handles the keys at a time.
         private const string MutexName = "Local\\T5InputDesktop_SingleInstance";
+        // Held by the home edition as well, so we can say which one is running.
+        private const string HomeMutexName = "Local\\T5InputDesktop_Home";
+#if HOME
+        internal const string EditionName = "家用版";
+#else
+        internal const string EditionName = "公司版";
+#endif
 
         [STAThread]
         private static int Main(string[] args)
@@ -47,11 +55,28 @@ namespace T5InputDesktop
                     }
                     DictManager settingsOnly = new DictManager();
                     settingsOnly.LoadSettings();
-                    ThemedDialog.Tell(null, settingsOnly.Settings, "T5 筆畫輸入法已在右下角系統列執行中。");
+                    Mutex home;
+                    bool homeRunning = Mutex.TryOpenExisting(HomeMutexName, out home);
+                    if (homeRunning)
+                    {
+                        home.Dispose();
+                    }
+                    string running = homeRunning ? "家用版" : "公司版";
+                    string message = "T5 " + running + "已在右下角系統列執行中。";
+                    if (running != EditionName)
+                    {
+                        message += "\n所以" + EditionName + "未有啟動。請先在系統列的 T5 圖示按右鍵選「結束」，再開啟一次。";
+                    }
+                    ThemedDialog.Tell(null, settingsOnly.Settings, message);
                     return 0;
                 }
 
-                Application.Run(new TrayAppContext());
+#if HOME
+                using (new Mutex(false, HomeMutexName))
+#endif
+                {
+                    Application.Run(new TrayAppContext());
+                }
             }
             return 0;
         }

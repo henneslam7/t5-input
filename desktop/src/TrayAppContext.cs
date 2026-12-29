@@ -73,6 +73,11 @@ namespace T5InputDesktop
             menu.Renderer = new ChromeMenuRenderer(delegate { return Theme.Chrome(_dict.Settings); });
             menu.Font = new Font("Microsoft JhengHei UI", 9.5f);
 
+            ToolStripMenuItem title = new ToolStripMenuItem("T5 " + Program.EditionName);
+            title.Enabled = false;
+            menu.Items.Add(title);
+            menu.Items.Add(new ToolStripSeparator());
+
             _miMode = new ToolStripMenuItem("中 T5 / EN  (Shift)");
             _miMode.Click += delegate(object s, EventArgs e) { _engine.ToggleChineseMode(); };
             menu.Items.Add(_miMode);
@@ -216,7 +221,14 @@ namespace T5InputDesktop
             else
             {
                 WarmCache();
-                _toastForm.ShowToast(_engine.IsEnabled ? "T5 已就緒 (中 T5)" : "T5 已就緒（遊戲模式）", ToastKind.Active, 1100);
+                string ready = "T5 已就緒 (中 T5)";
+#if HOME
+                if (!_engine.IsEnabled)
+                {
+                    ready = "T5 已就緒（遊戲模式）";
+                }
+#endif
+                _toastForm.ShowToast(ready, ToastKind.Active, 1100);
                 if (_dict.NeedsWeeklyRefresh())
                 {
                     StartDictionaryRefresh(true);

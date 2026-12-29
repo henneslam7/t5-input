@@ -395,7 +395,7 @@ class TextService : public ITfTextInputProcessor, public ITfThreadMgrEventSink,
 {
 public:
     TextService() : _refs(1), _threads(NULL), _client(0), _sinkCookie(TF_INVALID_COOKIE),
-                    _shiftAlone(false), _pendingValid(false), _pendingKey(0), _pendingInfo(0), _pendingTime(0)
+                    _shiftAlone(false), _pendingValid(false), _pendingKey(0), _pendingTime(0)
     {
         InterlockedIncrement(&g_objects);
     }
@@ -505,7 +505,9 @@ public:
 
     STDMETHODIMP OnKeyDown(ITfContext* context, WPARAM key, LPARAM info, BOOL* eaten)
     {
-        bool take = Ask(context, key, info);
+        // Already answered at the test. Older programs hand over a different
+        // lParam and message time here, so only the key is compared.
+        bool take = (_pendingValid && key == _pendingKey) ? _pending.eaten : Ask(context, key, info);
         *eaten = take ? TRUE : FALSE;
         if (take)
         {
@@ -518,7 +520,7 @@ public:
     STDMETHODIMP OnTestKeyUp(ITfContext*, WPARAM key, LPARAM, BOOL* eaten)
     {
         *eaten = FALSE;
-        _pendingValid = false;
+        if (key == _pendingKey) _pendingValid = false;
         if (key == VK_SHIFT && _shiftAlone)
         {
             _shiftAlone = false;
@@ -558,14 +560,15 @@ private:
     Reply _pending;
     bool _pendingValid;
     WPARAM _pendingKey;
-    LPARAM _pendingInfo;
     LONG _pendingTime;
 
     virtual ~TextService() { InterlockedDecrement(&g_objects); }
 
     bool Ask(ITfContext* context, WPARAM key, LPARAM info)
     {
-        if (_pendingValid && key == _pendingKey && info == _pendingInfo && GetMessageTime() == _pendingTime)
+        // A second test of a key that is still to be delivered must not reach
+        // the app again.
+        if (_pendingValid && key == _pendingKey && (_pending.eaten || GetMessageTime() == _pendingTime))
         {
             return _pending.eaten;
         }
@@ -598,7 +601,6 @@ private:
         if (!Send(kKey, static_cast<int>(key), mods, &reply, &caret)) return false;
         _pending = reply;
         _pendingKey = key;
-        _pendingInfo = info;
         _pendingTime = GetMessageTime();
         _pendingValid = true;
         return reply.eaten;

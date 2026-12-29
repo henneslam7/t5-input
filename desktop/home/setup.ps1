@@ -77,10 +77,13 @@ try {
 
         $exe = Join-Path $target 'T5Input.exe'
         New-ItemProperty -Path $runKey -Name 'T5InputHome' -Value "`"$exe`" --background" -PropertyType String -Force | Out-Null
-        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+        # WScript.Shell cannot save a Chinese file name on every system, so rename after.
+        $plain = Join-Path (Split-Path -Parent $shortcut) 'T5Input.lnk'
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($plain)
         $link.TargetPath = $exe
         $link.WorkingDirectory = $target
         $link.Save()
+        Move-Item -LiteralPath $plain -Destination $shortcut -Force
 
         Set-InputList $true
         # Started through Explorer so that it does not run as administrator.

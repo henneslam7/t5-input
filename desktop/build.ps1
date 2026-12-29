@@ -108,7 +108,21 @@ $compileArgs = @(
     '/r:System.Web.Extensions.dll'
 )
 if ($HomeEdition) { $compileArgs += '/define:HOME' }
+# Name and version shown in the file's properties. Code signing requires them.
+$version = (Get-Content (Join-Path $root 'VERSION') -Raw).Trim()
+$infoPath = Join-Path $env:TEMP 't5-assembly-info.cs'
+@"
+using System.Reflection;
+[assembly: AssemblyTitle("T5 Input")]
+[assembly: AssemblyProduct("T5 Input")]
+[assembly: AssemblyCompany("henneslam7")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 henneslam7. MIT License.")]
+[assembly: AssemblyVersion("$version.0")]
+[assembly: AssemblyFileVersion("$version.0")]
+[assembly: AssemblyInformationalVersion("$version")]
+"@ | Set-Content -Path $infoPath -Encoding UTF8
 $compileArgs += $sources
+$compileArgs += $infoPath
 
 & $csc @compileArgs
 if ($LASTEXITCODE -ne 0) {

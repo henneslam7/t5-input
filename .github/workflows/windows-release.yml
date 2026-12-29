@@ -65,6 +65,15 @@ jobs:
           path: desktop/release/T5Input-Home.zip
           if-no-files-found: error
 
+      - name: Check the file properties
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          foreach ($file in 'T5Input.exe', 'home-build\T5Input.exe', 'home-build\t5tsf64.dll', 'home-build\t5tsf32.dll') {
+              $info = (Get-Item $file).VersionInfo
+              Write-Output "$file : $($info.ProductName) $($info.ProductVersion)"
+              if ($info.ProductName -ne 'T5 Input' -or $info.ProductVersion -ne $version) { throw "Wrong properties on $file" }
+          }
+
       - name: Install it and type with it
         run: |
           $setup = Join-Path $PWD 'release\T5Input-Home\setup.ps1'
@@ -118,6 +127,8 @@ jobs:
           適用於 64 位元的 Windows 10／11。ZIP 內已附字典。
 
           程式沒有數碼簽署。如出現 SmartScreen 警告，確認檔案來自本頁後，可按「其他資訊」→「仍要執行」。
+
+          [Code signing policy](https://github.com/henneslam7/t5-input#code-signing-policy)
 
           此檔案由 GitHub Actions 根據本專案的公開原始碼自動編譯（commit ${GITHUB_SHA}）。
 

@@ -47,6 +47,22 @@ function Set-InputList([bool]$Wanted) {
     }
 }
 
+# Say what will change and wait for a yes before touching the system.
+if (-not $Remove -and -not $Unattended) {
+    Write-Host '安裝程式會對這部電腦作以下改動：'
+    Write-Host "  1. 複製程式到 $target"
+    Write-Host '  2. 向 Windows 註冊 T5 輸入法（兩個 DLL）'
+    Write-Host '  3. 登入 Windows 時自動啟動 T5'
+    Write-Host '  4. 在「開始」功能表加入捷徑'
+    Write-Host '  5. 將 T5 加到你的輸入法清單（如未有「中文（香港）」會一併加入）'
+    Write-Host '日後可用 Uninstall.cmd 移除。'
+    if ((Read-Host '按 Y 然後 Enter 繼續') -ne 'y') {
+        Write-Host '已取消，沒有作任何改動。'
+        Read-Host '按 Enter 關閉' | Out-Null
+        exit
+    }
+}
+
 try {
     Get-Process T5Input -ErrorAction SilentlyContinue | Stop-Process -Force
 

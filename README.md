@@ -28,6 +28,8 @@
 - [私隱](#私隱)
 - [字典](#字典)
 - [開發者](#開發者)
+- [Code signing policy](#code-signing-policy)
+- [授權](#授權--license)
 - [支持作者](#支持作者--support-the-author)
 
 ## 功能
@@ -142,7 +144,7 @@ Windows 版使用 Numpad 時需開啟 `Num Lock`。
 
 > 早期版本。如某個程式打字不正常，請切換回其他輸入法。
 
-T5 會成為 Windows 的其中一個輸入法，候選字視窗及設定與公司版相同。安裝及移除需要管理員權限。
+T5 會成為 Windows 的其中一個輸入法，候選字視窗及設定與公司版相同。安裝及移除需要管理員權限；安裝程式會先列出所有改動，確認後才進行。
 
 1. 下載 [Releases](https://github.com/henneslam7/t5-input/releases) 頁面的 `T5Input-Home.zip`，然後解壓縮。
 2. 開啟 `T5Input-Home` 資料夾，雙擊 `Install.cmd`，在管理員提示按「是」。
@@ -223,7 +225,18 @@ Windows 版會先接收按鍵。使用擴充功能前，請按 `Alt` + `Shift` +
 ## 私隱
 
 - 學習記錄只儲存在你的電腦（`t5-data\learned.tsv`）或瀏覽器，不會上載。可在設定中關閉或清除。
-- 程式只會連線到 `raw.githubusercontent.com` 下載字典。
+- 程式只會連線到 `raw.githubusercontent.com` 下載字典：第一次使用、超過 7 天自動更新，以及按「更新字典」時。不會傳送你打的字或個人資料。
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+> 申請中：目前下載的檔案仍未簽名。（Application pending. Current downloads are not signed yet.）
+
+- Committers and reviewers: [henneslam7](https://github.com/henneslam7)
+- Approvers: [henneslam7](https://github.com/henneslam7)
+
+**Privacy policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it, with one exception: it downloads open-source dictionary data from `raw.githubusercontent.com` on first use, when that data is more than 7 days old, and on request. No typed text or personal data is sent. GitHub's [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) covers those downloads.
 
 ## 字典
 
@@ -264,6 +277,10 @@ Start-Process .\T5Input.exe -ArgumentList '--download-dict' -Wait
 # 製作家用版 ZIP（需要 Visual Studio C++ 工具）
 .\package-home.ps1
 ```
+
+## 授權 / License
+
+本專案的原始碼以 [MIT License](LICENSE) 授權。字典資料屬各自的來源專案，按其授權使用（見[字典](#字典)）。
 
 ## 支持作者 / Support the author
 

@@ -43,6 +43,28 @@ static void Key(WORD vk, bool up)
 
 static void Tap(WORD vk) { Key(vk, false); Key(vk, true); }
 
+// Records what reaches the classic edit box, to explain a failure.
+static WNDPROC g_editProc = NULL;
+static std::string g_trace;
+
+static LRESULT CALLBACK Trace(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message == WM_KEYDOWN || message == WM_CHAR || message == WM_IME_CHAR || message == WM_IME_STARTCOMPOSITION
+        || message == WM_IME_COMPOSITION || message == WM_IME_ENDCOMPOSITION)
+    {
+        char line[64];
+        snprintf(line, sizeof(line), " %04X:%llX:%llX", message, static_cast<unsigned long long>(wParam),
+            static_cast<unsigned long long>(lParam));
+        g_trace += line;
+    }
+    return CallWindowProcW(g_editProc, window, message, wParam, lParam);
+}
+
+static void Watch(HWND box)
+{
+    g_editProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(box, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(Trace)));
+}
+
 static std::wstring Read(HWND box)
 {
     wchar_t text[128] = {};
@@ -68,8 +90,28 @@ static void Focus(HWND window, HWND box)
     Pump(500);
 }
 
-int main()
+// An old program: it knows nothing about the Text Services Framework.
+static int Classic()
 {
+    HWND window = CreateWindowExW(0, L"STATIC", L"T5 classic test", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, 500, 200, NULL, NULL, NULL, NULL);
+    HWND box = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_BORDER, 10, 10, 460, 30, window, NULL, NULL, NULL);
+    Watch(box);
+    Focus(window, box);
+    Pump(2000);
+    printf("classic program: DLL loaded %s, in front %s\n",
+        GetModuleHandleW(L"t5tsf64.dll") ? "yes" : "no", GetForegroundWindow() == window ? "yes" : "no");
+    Tap('U'); Tap('I'); Tap(VK_SPACE);
+    Expect("Separate old program: U I Space types the character for ten", box, std::wstring(1, L'\x5341'));
+    printf("messages:%s\n", g_trace.c_str());
+    Tap(VK_ESCAPE);
+    DestroyWindow(window);
+    return g_failed ? 1 : 0;
+}
+
+int main(int argc, char** argv)
+{
+    setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc > 1) return Classic();
     CoInitialize(NULL);
     LoadLibraryW(L"Msftedit.dll");
 
@@ -112,15 +154,39 @@ int main()
     Tap('U'); Tap('I'); Tap(VK_SPACE);
     Expect("RichEdit: U I Space types the character for ten", modern, ten);
 
-    Focus(window, classic);
-    Tap('U'); Tap('I'); Tap(VK_SPACE);
-    Expect("Classic edit box: the same", classic, ten);
-
     Tap(VK_ESCAPE);
     Tap(VK_SHIFT);
     Tap('A');
-    Expect("Shift tap switches to English", classic, ten + L"a");
+    Expect("Shift tap switches to English", modern, ten + L"a");
     Tap(VK_SHIFT);
+
+    Watch(classic);
+    Focus(window, classic);
+    Tap('U'); Tap('I'); Tap(VK_SPACE);
+    Expect("Classic edit box in a new-style program", classic, ten);
+    printf("messages:%s\n", g_trace.c_str());
+    g_trace.clear();
+    Tap(VK_ESCAPE);
+
+    wchar_t self[MAX_PATH];
+    GetModuleFileNameW(NULL, self, MAX_PATH);
+    std::wstring command = L"\"" + std::wstring(self) + L"\" classic";
+    STARTUPINFOW start = { sizeof(start) };
+    PROCESS_INFORMATION child;
+    if (CreateProcessW(self, &command[0], NULL, NULL, TRUE, 0, NULL, NULL, &start, &child))
+    {
+        while (WaitForSingleObject(child.hProcess, 0) == WAIT_TIMEOUT) Pump(100);
+        DWORD code = 1;
+        GetExitCodeProcess(child.hProcess, &code);
+        if (code != 0) g_failed++;
+        CloseHandle(child.hThread);
+        CloseHandle(child.hProcess);
+    }
+    else
+    {
+        g_failed++;
+        printf("FAIL: could not start the second program\n");
+    }
 
     Focus(window, secret);
     Tap('U'); Tap('I');

@@ -21,7 +21,7 @@
   const ACCENT_SWATCHES = ['#1d5fbf', '#1f7a4d', '#6b3fa0', '#d6336c', '#f08c00', '#ffd23f'];
   const DEFAULT_SETTINGS = {
     theme: 'system', panel: '#1f2a44', accent: '', size: 'medium',
-    nextStroke: true, keyGuide: true, numberKeys: true, learning: true, swapRows: false
+    nextStroke: true, keyGuide: true, numberKeys: true, learning: true, swapRows: false, jyutping: false
   };
 
   // --- DOM ---
@@ -50,6 +50,7 @@
   let codesByChar = new Map();
   let trieRoot = null;
   let assocIndex = {};
+  let jyutIndex = [];
   let relatedWords = []; // non-empty only while the bar is showing
   let relatedTimer = null;
   let learned = { c: {}, p: {} };
@@ -70,9 +71,12 @@
       document.documentElement.style.setProperty('--' + name, value);
     }
     document.documentElement.style.setProperty('--char', CHAR_SIZES[settings.size] || CHAR_SIZES.medium);
-    $('key-guide').style.display = settings.keyGuide ? 'block' : 'none';
+    $('key-guide').style.display = settings.keyGuide && !settings.jyutping ? 'block' : 'none';
+    $('method-btn').textContent = settings.jyutping ? '粵拼' : '筆畫';
+    textarea.placeholder = settings.jyutping ? '開始輸入粵拼…（例如 ngo = 我）' : '開始輸入筆畫…';
+    candGrid.classList.toggle('jyut', settings.jyutping);
     buildKeyGuide();
-    $('cand-footer').textContent = (settings.nextStroke ? '小格 = 下一筆　' : '') + 'Space 選字　Esc 取消';
+    $('cand-footer').textContent = (settings.jyutping ? '粵拼不用聲調　' : settings.nextStroke ? '小格 = 下一筆　' : '') + 'Space 選字　Esc 取消';
 
     document.querySelectorAll('[data-set]').forEach((button) => {
       const on = settings[button.dataset.set] === button.dataset.value &&
@@ -87,6 +91,8 @@
   }
 
   async function changeSetting(name, value) {
+    // Letters typed for one input method mean nothing to the other.
+    if (name === 'jyutping') { closeCandidates(); hideRelated(); }
     settings[name] = value;
     if (name === 'panel') settings.theme = 'custom';
     applySettings();
@@ -190,9 +196,29 @@
       closeCandidates();
       return;
     }
-    candidates = rankCandidates(inputBuffer, trieRoot ? lookup(inputBuffer) : []);
+    candidates = settings.jyutping
+      ? T5Dict.lookupJyutping(jyutIndex, inputBuffer, userDict, timesPicked, LEARN_STEP, MAX_RENDER)
+      : rankCandidates(inputBuffer, trieRoot ? lookup(inputBuffer) : []);
     selectionIndex = 0;
     renderCandidates();
+  }
+
+  // A word counts as picked as often as its least-typed pair of characters.
+  function timesPicked(text) {
+    if (!settings.learning) return 0;
+    const chars = [...text];
+    if (chars.length === 1) return learned.c[text] || 0;
+    return Math.min(...chars.slice(1).map((c, i) => (learned.p[chars[i]] || {})[c] || 0));
+  }
+
+  // Takes one candidate. Jyutping letters after it stay for the next word.
+  function choose(candidate) {
+    const left = candidate.consumed ? inputBuffer.slice(candidate.consumed) : '';
+    commitText(candidate.c);
+    if (left) {
+      inputBuffer = left;
+      updateCandidates();
+    }
   }
 
   function closeCandidates() {
@@ -203,13 +229,13 @@
 
   function renderCandidates() {
     candidateBox.style.display = 'flex';
-    $('cand-strokes').textContent = [...inputBuffer].map((c) => STROKE_ICONS[c] || c).join('');
-    $('cand-code').textContent = inputBuffer;
+    $('cand-strokes').textContent = settings.jyutping ? inputBuffer : [...inputBuffer].map((c) => STROKE_ICONS[c] || c).join('');
+    $('cand-code').textContent = settings.jyutping ? '' : inputBuffer;
     candGrid.textContent = '';
 
     if (candidates.length === 0) {
       candGrid.appendChild(el('div', 'cand-empty',
-        dictEntries.length === 0 ? '尚未載入字典 — 請到設定下載' : '沒有相符的字，按 Backspace 修改'));
+        dictEntries.length === 0 || (settings.jyutping && jyutIndex.length === 0) ? '尚未載入字典 — 請到設定下載' : '沒有相符的字，按 Backspace 修改'));
       return;
     }
 
@@ -217,12 +243,12 @@
       const btn = el('button', 'cand-btn' + (idx === selectionIndex ? ' sel' : ''));
       if (idx < 9) btn.appendChild(el('span', 'cand-num', String(idx + 1)));
       btn.append(el('span', 'cand-char', c.c), el('span', 'cand-jyut', c.j || ''));
-      if (settings.nextStroke) {
+      if (settings.nextStroke && !settings.jyutping) {
         const next = c.k[inputBuffer.length];
         btn.appendChild(el('span', next ? 'cand-next' : 'cand-next done', next ? STROKE_ICONS[next] : ''));
       }
       btn.addEventListener('mousedown', (e) => e.preventDefault()); // keep textarea focus
-      btn.addEventListener('click', () => commitText(c.c));
+      btn.addEventListener('click', () => choose(c));
       candGrid.appendChild(btn);
     });
     const selected = candGrid.children[selectionIndex];
@@ -346,6 +372,11 @@
     }
   }
 
+  function toggleMethod() {
+    setImeMode(true);
+    changeSetting('jyutping', !settings.jyutping);
+  }
+
   function handleKeyDown(e) {
     // Only drive the IME while the editor has focus.
     if (document.activeElement !== textarea) return;
@@ -356,6 +387,11 @@
       return;
     }
     shiftTapped = false;
+    if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyJ') {
+      e.preventDefault();
+      toggleMethod();
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
@@ -369,11 +405,14 @@
 
     const key = e.key.toLowerCase();
     const numpad = e.location === 3 && NUMPAD_MAP[e.code];
-    const letter = !e.shiftKey && !e.getModifierState('CapsLock') && keyMap()[key];
-    if (numpad || letter) {
+    const plain = !e.shiftKey && !e.getModifierState('CapsLock');
+    const letter = plain && (settings.jyutping ? /^[a-z]$/.test(key) && key : keyMap()[key]);
+    const typed = settings.jyutping ? letter : numpad || letter;
+    if (typed) {
       e.preventDefault();
-      inputBuffer += numpad || letter;
-      flashKey(numpad || letter);
+      if (inputBuffer.length >= 40) return;
+      inputBuffer += typed;
+      flashKey(typed);
       updateCandidates();
       return;
     }
@@ -388,7 +427,7 @@
       } else if (key === 'escape') {
         closeCandidates();
       } else if (key === ' ' || key === 'enter') {
-        if (candidates.length > 0) commitText(candidates[selectionIndex].c);
+        if (candidates.length > 0) choose(candidates[selectionIndex]);
         else closeCandidates();
       } else if (['arrowright', 'arrowdown', '='].includes(key)) {
         selectionIndex = Math.max(0, Math.min(selectionIndex + 1, Math.min(candidates.length, MAX_RENDER) - 1));
@@ -397,7 +436,7 @@
         selectionIndex = Math.max(selectionIndex - 1, 0);
         renderCandidates();
       } else if (digit >= 0 && digit < candidates.length) {
-        commitText(candidates[digit].c);
+        choose(candidates[digit]);
       }
       return;
     }
@@ -454,7 +493,8 @@
   }
 
   async function loadDictionaryIntoMemory() {
-    const { entries, meta, assoc } = await T5Dict.loadDictionary();
+    const { entries, meta, assoc, jyut } = await T5Dict.loadDictionary();
+    jyutIndex = T5Dict.parseJyutpingIndex(jyut);
     dictEntries = entries;
     dictMeta = meta;
     assocIndex = assoc || {};
@@ -603,6 +643,7 @@
     darkQuery.addEventListener('change', applySettings);
 
     modeBtn.addEventListener('click', () => setImeMode(!isImeMode));
+    $('method-btn').addEventListener('click', () => { toggleMethod(); textarea.focus(); });
     $('copy-btn').addEventListener('click', copyAndClear);
     $('float-btn').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'openFloating' }));
 
@@ -639,7 +680,7 @@
   function applyFloatingModeUi() {
     if (new URLSearchParams(location.search).get('floating') !== '1') return;
     $('float-btn').style.display = 'none';
-    document.querySelector('.header-title').textContent = 'T5 筆畫輸入 📌';
+    document.querySelector('.header-title').textContent = 'T5 輸入法 📌';
     // Fill the floating window instead of the fixed toolbar-popup size.
     document.body.style.width = '100vw';
     document.body.style.height = '100vh';

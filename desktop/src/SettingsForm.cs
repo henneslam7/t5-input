@@ -50,6 +50,8 @@ namespace T5InputDesktop
 
         // Page 1: Typing
         private CheckBox _relatedNumCheck;
+        private CheckBox _jyutCheck;
+        private Label _jyutHintLbl;
         private Label _relatedHintLbl;
         private CheckBox _punctCheck;
         private CheckBox _swapCheck;
@@ -279,6 +281,10 @@ namespace T5InputDesktop
 
         private void BuildTypingPage(Panel page)
         {
+            _jyutCheck = AddCheck(page, "粵拼模式", _dict.Settings.Jyutping,
+                delegate(bool on) { _dict.Settings.Jyutping = on; });
+            _jyutHintLbl = MakeLabel(page, "用英文字母打粵拼，不用聲調，例如 ngo = 我。按 Alt+Shift+J 隨時切換。", "muted");
+
             _relatedNumCheck = AddCheck(page, "用數字鍵 1–9 選關聯詞", _dict.Settings.RelatedNumberKeys,
                 delegate(bool on) { _dict.Settings.RelatedNumberKeys = on; });
             _relatedHintLbl = MakeLabel(page, "顯示關聯詞時如要輸入數字，請先按 Esc。", "muted");
@@ -310,6 +316,7 @@ namespace T5InputDesktop
                 { "PgUp / PgDn", "翻頁" },
                 { "Backspace / Esc", "刪一筆 / 取消" },
                 { "Shift", "中 / 英" },
+                { "Alt+Shift+J", "筆畫 / 粵拼" },
                 { "`", "標點；再按切換 Emoji" },
                 { "Alt+Shift+T", "暫停 / 啟用" }
             };
@@ -522,6 +529,12 @@ namespace T5InputDesktop
             int pageW = Math.Max(S(280), page.ClientSize.Width - pad * 2);
             int y = S(8);
 
+            _jyutCheck.Location = new Point(pad, y);
+            y += _jyutCheck.Height + S(4);
+            _jyutHintLbl.MaximumSize = new Size(Math.Max(S(180), pageW - S(20)), 0);
+            _jyutHintLbl.Location = new Point(pad + S(20), y);
+            y += _jyutHintLbl.Height + S(16);
+
             _relatedNumCheck.Location = new Point(pad, y);
             y += _relatedNumCheck.Height + S(4);
             _relatedHintLbl.MaximumSize = new Size(Math.Max(S(180), pageW - S(20)), 0);
@@ -700,6 +713,7 @@ namespace T5InputDesktop
         public void SyncChecks()
         {
             _keyGuideCheck.Checked = _dict.Settings.ShowKeyGuide;
+            _jyutCheck.Checked = _dict.Settings.Jyutping;
             _punctCheck.Checked = _dict.Settings.FullWidthPunctuation;
 #if HOME
             _gameCheck.Checked = _dict.Settings.GameMode;

@@ -41,6 +41,9 @@ textarea:focus-visible { outline: none; border-color: var(--muted); }
 .cand-strokes { font-size: 22px; letter-spacing: 4px; }
 .cand-code { font-size: 11px; color: var(--muted); font-family: monospace; }
 .cand-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--char) + 26px), 1fr)); gap: 3px; padding: 5px; overflow-y: auto; flex: 1; align-content: start; }
+.cand-grid.jyut { display: flex; flex-wrap: wrap; align-content: flex-start; }
+.cand-grid.jyut .cand-btn { min-width: calc(var(--char) + 26px); padding-left: 6px; padding-right: 6px; }
+.cand-grid.jyut .cand-char { white-space: nowrap; }
 .cand-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0 4px; background: none; border-color: transparent; position: relative; }
 .cand-btn.sel { background: var(--accent); color: var(--onAccent); border-color: var(--ring); box-shadow: 0 0 0 1px var(--ring); }
 .cand-char { font-size: var(--char); line-height: 1.1; }
@@ -89,7 +92,8 @@ input[type=color] { width: 40px; height: 28px; padding: 0; border: 1px solid var
 <body>
 <div class="header">
     <button id="mode-btn" class="on">中 T5</button>
-    <span class="header-title">T5 筆畫輸入</span>
+    <button id="method-btn" title="切換筆畫／粵拼 (Alt+Shift+J)">筆畫</button>
+    <span class="header-title">T5 輸入法</span>
     <span class="copy-ok" id="copy-ok">✓ 已複製</span>
     <button id="copy-btn">複製清空</button>
     <button id="float-btn" title="開啟浮動輸入視窗 (Alt+Shift+T)">📌</button>
@@ -142,6 +146,8 @@ input[type=color] { width: 40px; height: 28px; padding: 0; border: 1px solid var
     </div>
 
     <div class="page" data-page="typing">
+        <label class="check"><input type="checkbox" data-check="jyutping">粵拼模式</label>
+        <div class="note">用英文字母打粵拼，不用聲調，例如 ngo = 我。按 Alt+Shift+J 隨時切換。</div>
         <label class="check"><input type="checkbox" data-check="numberKeys">用數字鍵 1–9 選關聯詞</label>
         <div class="note">顯示關聯詞時如要輸入數字，請先按 Esc。</div>
         <label class="check"><input type="checkbox" data-check="swapRows">上下兩排按鍵對調（macOS 筆劃習慣）</label>

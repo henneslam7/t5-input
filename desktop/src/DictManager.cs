@@ -20,7 +20,7 @@ namespace T5InputDesktop
         public const string CANTO_FREQ_URL = "https://raw.githubusercontent.com/rime/rime-cantonese/main/essay-cantonese.txt";
 
         // Bump when the cached files change meaning, so old caches are rebuilt.
-        public const int FormatVersion = 2;
+        public const int FormatVersion = 3;
 
         // Written-Chinese counts are only a fallback for characters that the
         // Cantonese list does not have, so scale them down.
@@ -39,6 +39,7 @@ namespace T5InputDesktop
         private List<DictEntry> _dictEntries = new List<DictEntry>();
         private List<DictEntry> _userDict = new List<DictEntry>();
         private Dictionary<string, List<AssocEntry>> _assocIndex = new Dictionary<string, List<AssocEntry>>();
+        private JyutpingIndex _jyutping = new JyutpingIndex();
         private TrieNode _trieRoot = new TrieNode();
         private Dictionary<string, List<DictEntry>> _byChar = new Dictionary<string, List<DictEntry>>();
         private Dictionary<string, List<DictEntry>> _lookupCache = new Dictionary<string, List<DictEntry>>();
@@ -79,6 +80,16 @@ namespace T5InputDesktop
         private string AssocPath
         {
             get { return Path.Combine(_dataDir, "assoc_index.tsv"); }
+        }
+
+        private string JyutpingPath
+        {
+            get { return Path.Combine(_dataDir, "jyutping_index.tsv"); }
+        }
+
+        public int JyutpingCount
+        {
+            get { lock (_lock) { return _jyutping.Count; } }
         }
 
         private string MetaPath
@@ -175,7 +186,7 @@ namespace T5InputDesktop
         // the dictionary that was installed with it.
         private static void SeedDataDir(string from, string to)
         {
-            string[] files = { "dict_entries.tsv", "assoc_index.tsv", "dict_meta.json" };
+            string[] files = { "dict_entries.tsv", "assoc_index.tsv", "jyutping_index.tsv", "dict_meta.json" };
             try
             {
                 foreach (string name in files)
@@ -859,6 +870,107 @@ namespace T5InputDesktop
             return score > int.MaxValue ? int.MaxValue : (int)score;
         }
 
+        private const int MaxCompletions = 18;
+
+        // Candidates for typed 粵拼 letters: whole matches, then longer words,
+        // then words spelled by the start of the input (Consumed says how much).
+        public List<DictEntry> LookupJyutping(string typed, int maxResults)
+        {
+            List<DictEntry> result = new List<DictEntry>();
+            if (string.IsNullOrEmpty(typed))
+            {
+                return result;
+            }
+            JyutpingIndex index;
+            List<DictEntry> own = new List<DictEntry>();
+            lock (_lock)
+            {
+                index = _jyutping;
+                foreach (DictEntry user in _userDict)
+                {
+                    if (JyutpingIndex.Key(user.Jyutping) == typed)
+                    {
+                        own.Add(new DictEntry(user.Char, string.Empty, 0, user.Jyutping));
+                    }
+                }
+            }
+            Dictionary<string, int> learned = Settings.Learning ? _learn.CharCounts() : new Dictionary<string, int>();
+            HashSet<string> used = new HashSet<string>();
+            foreach (DictEntry e in own)
+            {
+                if (used.Add(e.Char)) result.Add(e);
+            }
+
+            int shorter = 0;
+            for (int length = typed.Length - 1; length > 0 && shorter == 0; length--)
+            {
+                if (index.Find(typed.Substring(0, length), true).Count > 0) shorter = length;
+            }
+
+            List<JyutEntry> whole = index.Find(typed, true);
+            AddJyutping(result, used, whole, learned, 0, maxResults);
+            // With nothing spelled exactly this way, the start of the input must stay
+            // on the first page (ngohou: 我, then 好).
+            int longer = shorter == 0 ? maxResults : (whole.Count > 0 ? MaxCompletions : 6);
+            AddJyutping(result, used, index.Find(typed, false), learned, 0, longer);
+            if (shorter > 0)
+            {
+                AddJyutping(result, used, index.Find(typed.Substring(0, shorter), true), learned, shorter, maxResults);
+            }
+            if (result.Count > maxResults)
+            {
+                result.RemoveRange(maxResults, result.Count - maxResults);
+            }
+            return result;
+        }
+
+        // Best first; `limit` caps how many this group adds.
+        private void AddJyutping(List<DictEntry> result, HashSet<string> used, List<JyutEntry> found,
+            Dictionary<string, int> learned, int consumed, int limit)
+        {
+            List<KeyValuePair<long, JyutEntry>> ranked = new List<KeyValuePair<long, JyutEntry>>(found.Count);
+            foreach (JyutEntry e in found)
+            {
+                ranked.Add(new KeyValuePair<long, JyutEntry>(e.Freq + (long)TimesPicked(e.Text, learned) * LEARN_STEP, e));
+            }
+            ranked.Sort(delegate(KeyValuePair<long, JyutEntry> a, KeyValuePair<long, JyutEntry> b)
+            {
+                int byScore = b.Key.CompareTo(a.Key);
+                if (byScore != 0) return byScore;
+                int byLength = a.Value.Key.Length.CompareTo(b.Value.Key.Length);
+                return byLength != 0 ? byLength : string.CompareOrdinal(a.Value.Text, b.Value.Text);
+            });
+            int added = 0;
+            foreach (KeyValuePair<long, JyutEntry> pair in ranked)
+            {
+                if (added >= limit) break;
+                if (!used.Add(pair.Value.Text)) continue;
+                DictEntry entry = new DictEntry(pair.Value.Text, string.Empty, pair.Value.Freq, pair.Value.Reading);
+                entry.Consumed = consumed;
+                result.Add(entry);
+                added++;
+            }
+        }
+
+        // A word counts as picked as often as its least-typed pair of characters.
+        private int TimesPicked(string text, Dictionary<string, int> learned)
+        {
+            List<string> chars = UnicodeHelper.SplitCodePoints(text);
+            int n;
+            if (chars.Count == 1)
+            {
+                learned.TryGetValue(text, out n);
+                return n;
+            }
+            if (learned.Count == 0) return 0;
+            n = int.MaxValue;
+            for (int i = 1; i < chars.Count && n > 0; i++)
+            {
+                n = Math.Min(n, _learn.PairCount(chars[i - 1], chars[i]));
+            }
+            return n;
+        }
+
         // All stroke codes the dictionary has for one character.
         public List<DictEntry> EntriesFor(string ch)
         {
@@ -1033,9 +1145,16 @@ namespace T5InputDesktop
                 }
             }
 
+            JyutpingIndex jyutping = new JyutpingIndex();
+            if (File.Exists(JyutpingPath))
+            {
+                jyutping.Load(JyutpingIndex.Parse(File.ReadAllText(JyutpingPath, Encoding.UTF8)));
+            }
+
             lock (_lock)
             {
                 _dictEntries = entries;
+                _jyutping = jyutping;
                 _assocIndex = assoc;
                 _meta = meta;
                 RebuildIndexesLocked();
@@ -1416,6 +1535,17 @@ namespace T5InputDesktop
 
             Dictionary<string, List<AssocEntry>> assoc = BuildAssociationIndex(writtenPhrases, spokenPhrases, listedWords, charFreq);
 
+            Dictionary<string, int> phraseFreq = new Dictionary<string, int>(wordFreq);
+            foreach (KeyValuePair<string, int> p in writtenPhrases)
+            {
+                if (!phraseFreq.ContainsKey(p.Key))
+                {
+                    phraseFreq[p.Key] = p.Value / WRITTEN_FALLBACK_DIVISOR;
+                }
+            }
+            JyutpingIndex jyutping = new JyutpingIndex();
+            jyutping.Load(JyutpingIndex.Build(src.Chars, src.Words, charFreq, phraseFreq, uniqueChars));
+
             DictMeta meta = new DictMeta();
             meta.StrokeSource = "rime-stroke (CNS11643 全字庫)";
             meta.CantoneseSource = "rime-cantonese (jyut6ping3.chars + .words)";
@@ -1429,8 +1559,14 @@ namespace T5InputDesktop
             meta.FormatVersion = missing.Count == 0 ? FormatVersion : 0;
 
             ReportProgress(onProgress, "正在儲存字典…");
+            Directory.CreateDirectory(_dataDir);
+            WriteFileAtomic(JyutpingPath, jyutping.Save());
             SaveDictionaryToDisk(entries, assoc, meta);
             SetDictionaryInMemory(entries, assoc, meta);
+            lock (_lock)
+            {
+                _jyutping = jyutping;
+            }
 
             ReportProgress(onProgress, string.Format("完成：{0:N0} 個字，{1:N0} 組編碼", meta.CharCount, meta.EntryCount));
             return meta;

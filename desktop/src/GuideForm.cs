@@ -55,7 +55,7 @@ namespace T5InputDesktop
                 + Key('1', swap) + " = 一 橫　　" + Key('2', swap) + " = 丨 直　　" + Key('3', swap) + " = 丿 撇\r\n"
                 + Key('4', swap) + " = 丶 點/捺　" + Key('5', swap) + " = 乙 折　　" + Key('6', swap) + " = ＊ 不確定\r\n\r\n"
                 + "不必打完：看到要的字，按 Space 或數字鍵。\r\n"
-                + "按一下 Shift 切換中英；Alt+Shift+T 暫停。";
+                + "按一下 Shift 切換中英；Alt+Shift+T 暫停；Alt+Shift+J 切換筆畫／粵拼。";
             Controls.Add(_intro);
 
             _target = new Label();
@@ -163,6 +163,10 @@ namespace T5InputDesktop
 
         public static string Describe(DictManager dict, string ch)
         {
+            if (dict.Settings.Jyutping)
+            {
+                return "此教學用筆畫，請先按 Alt+Shift+J 切換到筆畫。";
+            }
             List<DictEntry> codes = dict.EntriesFor(ch);
             if (codes.Count == 0)
             {

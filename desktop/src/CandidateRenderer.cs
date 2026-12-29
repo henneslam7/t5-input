@@ -75,7 +75,7 @@ namespace T5InputDesktop
 
         private bool ShowNext
         {
-            get { return _dict.Settings.ShowNextStroke && !_engine.IsPickerOpen; }
+            get { return _dict.Settings.ShowNextStroke && !_engine.IsPickerOpen && !_dict.Settings.Jyutping; }
         }
 
         // Works out the window size and clickable areas for the current state.
@@ -97,7 +97,12 @@ namespace T5InputDesktop
 
         private string FooterText
         {
-            get { return _engine.IsPickerOpen ? PickerHint : InputEngine.KeyHint(_dict.Settings.SwapKeyRows) + (ShowNext ? StrokeHint : PlainHint); }
+            get
+            {
+                if (_engine.IsPickerOpen) return PickerHint;
+                if (_dict.Settings.Jyutping) return "粵拼（不用聲調） · Space選字 · PgUp/Dn翻頁 · Esc取消";
+                return InputEngine.KeyHint(_dict.Settings.SwapKeyRows) + (ShowNext ? StrokeHint : PlainHint);
+            }
         }
 
         private Size LayoutComposing(Graphics g)
@@ -120,20 +125,42 @@ namespace T5InputDesktop
                 minW = Math.Max(minW, Measure(g, FooterText, _footerFont).Width + S(14));
             }
 
-            int contentW = pageCount > 0 ? pageCount * cardW + (pageCount - 1) * gap : minW - pad * 2;
-            int totalW = Math.Max(minW, contentW + pad * 2);
-            int totalH = headerH + pad + cardH + pad + (showFooter ? footerH : 0);
-            HeaderBounds = new Rectangle(0, 0, totalW, headerH);
-
-            int x = pad;
+            // Words and their 粵拼 need wider cards than one character does.
+            int[] widths = new int[pageCount];
             for (int i = 0; i < pageCount; i++)
             {
+                DictEntry entry = cands[pageOffset + i];
+                widths[i] = cardW;
+                if (!_engine.IsPickerOpen && _dict.Settings.Jyutping)
+                {
+                    int text = Math.Max(Measure(g, entry.Char, _charFont).Width, Measure(g, entry.Jyutping, _jyutFont).Width);
+                    widths[i] = Math.Max(cardW, text + S(6));
+                }
+            }
+
+            // Long words wrap onto a second row so the window stays on screen.
+            int maxRow = S(560);
+            int x = pad;
+            int top = headerH + pad;
+            int contentW = pageCount > 0 ? 0 : minW - pad * 2;
+            for (int i = 0; i < pageCount; i++)
+            {
+                if (x > pad && x + widths[i] > pad + maxRow)
+                {
+                    x = pad;
+                    top += cardH + gap;
+                }
                 HitItem item = new HitItem();
-                item.Bounds = new Rectangle(x, headerH + pad, cardW, cardH);
+                item.Bounds = new Rectangle(x, top, widths[i], cardH);
                 item.Index = pageOffset + i;
                 Hits.Add(item);
-                x += cardW + gap;
+                contentW = Math.Max(contentW, x + widths[i] - pad);
+                x += widths[i] + gap;
             }
+
+            int totalW = Math.Max(minW, contentW + pad * 2);
+            int totalH = top + cardH + pad + (showFooter ? footerH : 0);
+            HeaderBounds = new Rectangle(0, 0, totalW, headerH);
 
             if (_engine.IsPickerOpen)
             {
@@ -215,12 +242,12 @@ namespace T5InputDesktop
 
             List<DictEntry> cands = _engine.Candidates;
             bool picker = _engine.IsPickerOpen;
-            string info = picker ? string.Empty : _engine.InputBuffer;
+            string info = picker || _dict.Settings.Jyutping ? string.Empty : _engine.InputBuffer;
             if (cands.Count > 0)
             {
                 string range = string.Format("{0}-{1}/{2}", _engine.PageOffset + 1,
                     Math.Min(cands.Count, _engine.PageOffset + InputEngine.PageSize), cands.Count);
-                info = picker ? range : info + "   " + range;
+                info = picker || _dict.Settings.Jyutping ? range : info + "   " + range;
             }
             Text(g, info, _codeFont, new Rectangle(size.Width / 2, 0, size.Width / 2 - S(7), headerH), t.Muted, TextFormatFlags.Right);
 
@@ -231,13 +258,14 @@ namespace T5InputDesktop
             }
             else
             {
-                Text(g, InputEngine.FormatStrokeIcons(_engine.InputBuffer), _strokeFont,
+                Text(g, _dict.Settings.Jyutping ? _engine.InputBuffer : InputEngine.FormatStrokeIcons(_engine.InputBuffer), _strokeFont,
                     new Rectangle(S(7), 0, size.Width * 2 / 3, headerH), t.Text, TextFormatFlags.Left);
             }
 
             if (cands.Count == 0)
             {
-                string empty = _dict.DictEntryCount == 0 ? "尚未載入字典 — 請到系統列設定下載" : "沒有相符的字，按 Backspace 修改";
+                string empty = _dict.DictEntryCount == 0 || (_dict.Settings.Jyutping && _dict.JyutpingCount == 0)
+                    ? "尚未載入字典 — 請到系統列設定下載" : "沒有相符的字，按 Backspace 修改";
                 Text(g, empty, _labelFont, new Rectangle(S(6), headerH, size.Width - S(12), S(54)), t.Muted, TextFormatFlags.HorizontalCenter);
             }
             else

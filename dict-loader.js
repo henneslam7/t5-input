@@ -28,7 +28,7 @@
   const LETTER_TO_DIGIT = { h: '1', s: '2', p: '3', n: '4', z: '5' };
 
   // Bump when the cached data changes meaning, so old caches are rebuilt.
-  const FORMAT_VERSION = 2;
+  const FORMAT_VERSION = 3;
 
   const WRITTEN_FALLBACK_DIVISOR = 10;
   const SPOKEN_PER_LEAD = 12;
@@ -40,7 +40,8 @@
   const STORAGE_KEYS = {
     ENTRIES: 't5_dict_entries',
     META: 't5_dict_meta',
-    ASSOC: 't5_assoc_index'
+    ASSOC: 't5_assoc_index',
+    JYUT: 't5_jyutping'
   };
 
   function letterCodeToDigits(letters) {
@@ -272,6 +273,111 @@
     return res.text();
   }
 
+  // ---------- 粵拼 input ----------
+  // Every word and every reading, keyed by its letters without tones
+  // ("ngo5 dei6" is typed "ngodei"). Same rules as desktop/src/JyutpingIndex.cs.
+  const MAX_JYUTPING_WORD = 8;
+  const MAX_COMPLETIONS = 18;
+
+  function jyutpingKey(reading) {
+    if (!reading || !/^[A-Za-z1-6 ]+$/.test(reading)) return null;
+    return reading.replace(/[1-6 ]/g, '').toLowerCase() || null;
+  }
+
+  // Returns one string of "key\ttext\tfrequency\treading" lines, sorted by key.
+  function buildJyutpingIndex(charsText, wordsText, charFreq, wordFreq, kept) {
+    const rows = [];
+    const seen = new Set();
+    const add = (key, text, freq, reading) => {
+      const id = text + '\t' + key;
+      if (seen.has(id)) return;
+      seen.add(id);
+      rows.push([key, text, freq, reading]);
+    };
+    for (const line of (charsText || '').split('\n')) {
+      if (!line || line[0] === '#') continue;
+      const cols = line.split('\t');
+      const key = cols.length >= 2 ? jyutpingKey(cols[1].trim()) : null;
+      if (!key || !kept.has(cols[0])) continue;
+      const third = (cols[2] || '').trim();
+      const weight = third.endsWith('%') && Number.isFinite(parseFloat(third)) ? parseFloat(third) : 100;
+      // A rare reading must not push its character above common ones.
+      add(key, cols[0], Math.floor((charFreq.get(cols[0]) || 0) * Math.max(weight, 1) / 100), cols[1].trim());
+    }
+    for (const line of (wordsText || '').split('\n')) {
+      if (!line || line[0] === '#') continue;
+      const [word, reading] = line.split('\t');
+      const key = reading ? jyutpingKey(reading.trim()) : null;
+      if (!key) continue;
+      const chars = [...word];
+      if (chars.length < 2 || chars.length > MAX_JYUTPING_WORD || !chars.every((c) => kept.has(c))) continue;
+      add(key, word, wordFreq.get(word) || 0, reading.trim());
+    }
+    rows.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    return rows.map((r) => r.join('\t')).join('\n');
+  }
+
+  function parseJyutpingIndex(text) {
+    if (!text) return [];
+    return text.split('\n').map((line) => {
+      const [k, w, f, r] = line.split('\t');
+      return { k, w, f: Number(f), r };
+    });
+  }
+
+  // Entries spelled exactly `key`, or longer ones starting with it.
+  function findJyutping(index, key, exact) {
+    let low = 0;
+    let high = index.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (index[mid].k < key) low = mid + 1; else high = mid;
+    }
+    const found = [];
+    for (let i = low; i < index.length && index[i].k.startsWith(key); i++) {
+      if ((index[i].k.length === key.length) === exact) found.push(index[i]);
+    }
+    return found;
+  }
+
+  // Candidates for typed letters: whole matches, then longer words, then words
+  // spelled by the start of the input (`consumed` says how many letters).
+  // timesPicked(text) and pickStep raise what this user chooses often.
+  function lookupJyutping(index, typed, own, timesPicked, pickStep, max) {
+    const result = [];
+    const used = new Set();
+    if (!typed) return result;
+    const add = (found, consumed, limit) => {
+      const ranked = found.map((e) => ({ e, score: e.f + timesPicked(e.w) * pickStep }))
+        .sort((a, b) => b.score - a.score || a.e.k.length - b.e.k.length || (a.e.w < b.e.w ? -1 : 1));
+      let added = 0;
+      for (const { e } of ranked) {
+        if (added >= limit) break;
+        if (used.has(e.w)) continue;
+        used.add(e.w);
+        result.push({ c: e.w, j: e.r, k: '', consumed });
+        added++;
+      }
+    };
+    for (const w of own) {
+      if (jyutpingKey(w.j) === typed && !used.has(w.c)) {
+        used.add(w.c);
+        result.push({ c: w.c, j: w.j, k: '', consumed: 0 });
+      }
+    }
+    let shorter = 0;
+    for (let n = typed.length - 1; n > 0 && shorter === 0; n--) {
+      if (findJyutping(index, typed.slice(0, n), true).length > 0) shorter = n;
+    }
+    const whole = findJyutping(index, typed, true);
+    add(whole, 0, max);
+    // With nothing spelled exactly this way, the start of the input must stay
+    // on the first page (ngohou: 我, then 好).
+    add(findJyutping(index, typed, false), 0, shorter === 0 ? max : whole.length > 0 ? MAX_COMPLETIONS : 6);
+    if (shorter > 0) add(findJyutping(index, typed.slice(0, shorter), true), shorter, max);
+    return result.slice(0, max);
+  }
+
   // Parses the downloaded text. A source that is missing or unreadable (for
   // example a proxy's block page) never replaces a dictionary you already have.
   function assembleDictionary(src, haveOld) {
@@ -309,6 +415,12 @@
 
     const assoc = buildAssociationIndex(written.phrases, spoken.phrases, listedWords, charFreq);
 
+    const wordFreq = new Map(spoken.phrases);
+    for (const [word, count] of written.phrases) {
+      if (!wordFreq.has(word)) wordFreq.set(word, Math.floor(count / WRITTEN_FALLBACK_DIVISOR));
+    }
+    const jyut = buildJyutpingIndex(src.chars, src.words, charFreq, wordFreq, new Set(entries.map((e) => e.c)));
+
     const meta = {
       entryCount: entries.length,
       charCount: new Set(entries.map((e) => e.c)).size,
@@ -318,7 +430,7 @@
       // An incomplete first download is usable but gets retried later.
       formatVersion: missing.length === 0 ? FORMAT_VERSION : 0
     };
-    return { entries, meta, assoc };
+    return { entries, meta, assoc, jyut };
   }
 
   async function buildDictionary(onProgress) {
@@ -352,8 +464,9 @@
     return Date.now() - new Date(meta.updatedAt).getTime() > 7 * 24 * 3600 * 1000;
   }
 
-  async function saveDictionary(entries, meta, assoc) {
+  async function saveDictionary(entries, meta, assoc, jyut) {
     await chrome.storage.local.set({
+      [STORAGE_KEYS.JYUT]: jyut || '',
       [STORAGE_KEYS.ENTRIES]: entries,
       [STORAGE_KEYS.META]: meta,
       [STORAGE_KEYS.ASSOC]: assoc || {}
@@ -364,9 +477,11 @@
     const data = await chrome.storage.local.get([
       STORAGE_KEYS.ENTRIES,
       STORAGE_KEYS.META,
-      STORAGE_KEYS.ASSOC
+      STORAGE_KEYS.ASSOC,
+      STORAGE_KEYS.JYUT
     ]);
     return {
+      jyut: data[STORAGE_KEYS.JYUT] || '',
       entries: data[STORAGE_KEYS.ENTRIES] || [],
       meta: data[STORAGE_KEYS.META] || null,
       assoc: data[STORAGE_KEYS.ASSOC] || {}
@@ -374,9 +489,9 @@
   }
 
   async function refreshDictionary(onProgress) {
-    const { entries, meta, assoc } = await buildDictionary(onProgress);
-    await saveDictionary(entries, meta, assoc);
-    return { entries, meta, assoc };
+    const { entries, meta, assoc, jyut } = await buildDictionary(onProgress);
+    await saveDictionary(entries, meta, assoc, jyut);
+    return { entries, meta, assoc, jyut };
   }
 
   global.T5Dict = {
@@ -387,6 +502,9 @@
     pickReadings,
     parseCantoneseWords,
     parseEssay,
+    jyutpingKey,
+    parseJyutpingIndex,
+    lookupJyutping,
     buildAssociationIndex,
     getAssociations,
     assembleDictionary,

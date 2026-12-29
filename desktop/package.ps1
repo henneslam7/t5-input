@@ -22,7 +22,7 @@ Copy-Item -Path (Join-Path $root 'T5Input.exe') -Destination $stageDir -Force
 Copy-Item -Path (Join-Path $root 'README.txt') -Destination $stageDir -Force
 Copy-Item -Path (Join-Path $root 'THIRD_PARTY_LICENSES.txt') -Destination $stageDir -Force
 
-$dataFiles = @('dict_entries.tsv', 'assoc_index.tsv', 'dict_meta.json')
+$dataFiles = @('dict_entries.tsv', 'assoc_index.tsv', 'jyutping_index.tsv', 'dict_meta.json')
 foreach ($f in $dataFiles) {
     $src = Join-Path (Join-Path $root 't5-data') $f
     if (-not (Test-Path $src)) {

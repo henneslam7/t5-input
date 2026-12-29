@@ -319,6 +319,21 @@ namespace T5InputDesktop
             RaiseStateChanged();
         }
 
+        // Switches between strokes and 粵拼.
+        public void ToggleInputMethod()
+        {
+            if (!_isEnabled)
+            {
+                return;
+            }
+            ResetTransientState();
+            _dict.Settings.Jyutping = !_dict.Settings.Jyutping;
+            _dict.SaveSettings();
+            _isChineseMode = true;
+            RaiseModeChanged(_dict.Settings.Jyutping ? "粵拼" : "筆畫", _isChineseMode, _isEnabled);
+            RaiseStateChanged();
+        }
+
         public void ToggleChineseMode()
         {
             if (!_isEnabled)
@@ -501,6 +516,16 @@ namespace T5InputDesktop
             }
         }
 
+        private const int MaxInputLength = 40;
+
+        // A key that adds to what is being typed: a letter in 粵拼, else a stroke.
+        private bool IsInputKey(int vkCode)
+        {
+            return _dict.Settings.Jyutping
+                ? vkCode >= 0x41 && vkCode <= 0x5A
+                : MapVkToStroke(vkCode, _dict.Settings.SwapKeyRows) != '\0';
+        }
+
         public bool HandleKeyDown(int vkCode, bool ctrl, bool alt, bool win, bool shift)
         {
 #if HOME
@@ -627,7 +652,7 @@ namespace T5InputDesktop
                 }
 
                 // Stroke key closes picker and begins composition seamlessly
-                if (MapVkToStroke(vkCode, _dict.Settings.SwapKeyRows) != '\0')
+                if (IsInputKey(vkCode))
                 {
                     _pickerMode = PickerNone;
                     _candidates = new List<DictEntry>();
@@ -656,10 +681,15 @@ namespace T5InputDesktop
                 return true;
             }
 
-            char stroke = MapVkToStroke(vkCode, _dict.Settings.SwapKeyRows);
-            if (stroke != '\0')
+            if (IsInputKey(vkCode))
             {
-                _inputBuffer += stroke;
+                if (_inputBuffer.Length >= MaxInputLength)
+                {
+                    return true;
+                }
+                _inputBuffer += _dict.Settings.Jyutping
+                    ? (char)('a' + (vkCode - 0x41))
+                    : MapVkToStroke(vkCode, _dict.Settings.SwapKeyRows);
                 _relatedWords = new List<AssocEntry>();
                 UpdateCandidates();
                 return true;
@@ -797,7 +827,9 @@ namespace T5InputDesktop
                 return;
             }
 
-            _candidates = _dict.LookupAndRank(_inputBuffer, MaxLookupResults);
+            _candidates = _dict.Settings.Jyutping
+                ? _dict.LookupJyutping(_inputBuffer, MaxLookupResults)
+                : _dict.LookupAndRank(_inputBuffer, MaxLookupResults);
             _selectionIndex = 0;
             RaiseStateChanged();
         }
@@ -810,7 +842,11 @@ namespace T5InputDesktop
             }
 
             string ch = _candidates[index].Char;
+            int consumed = _candidates[index].Consumed;
             bool wasPicker = IsPickerOpen;
+            // 粵拼 letters after the chosen word stay, ready for the next one.
+            string left = !wasPicker && consumed > 0 && consumed < _inputBuffer.Length
+                ? _inputBuffer.Substring(consumed) : string.Empty;
             _pickerMode = PickerNone;
             _inputBuffer = string.Empty;
             _candidates = new List<DictEntry>();
@@ -825,7 +861,16 @@ namespace T5InputDesktop
             else
             {
                 Remember(ch);
-                RefreshRelated();
+                if (left.Length > 0)
+                {
+                    _inputBuffer = left;
+                    _relatedWords = new List<AssocEntry>();
+                    UpdateCandidates();
+                }
+                else
+                {
+                    RefreshRelated();
+                }
             }
 
             RaiseStateChanged();

@@ -87,12 +87,12 @@ namespace T5InputDesktop
     public static class TrayArt
     {
         // chinese: filled with your highlight colour; EN and paused are grey.
-        public static Bitmap DrawIcon(bool enabled, bool chinese, Theme theme)
+        public static Bitmap DrawIcon(bool enabled, bool chinese, bool jyutping, Theme theme)
         {
             const int size = 32;
             Color dark = Color.FromArgb(36, 36, 39);
             bool filled = enabled && chinese;
-            string glyph = !enabled ? "暫" : (chinese ? "中" : "EN");
+            string glyph = !enabled ? "暫" : (chinese ? (jyutping ? "粵" : "中") : "EN");
             Color bg = filled ? theme.Accent : dark;
             Color fg = !enabled ? Color.FromArgb(140, 138, 132) : (filled ? theme.OnAccent : Color.FromArgb(240, 238, 232));
             Color border = !enabled ? Color.FromArgb(90, 88, 84) : (filled ? theme.Accent : Color.FromArgb(170, 167, 160));

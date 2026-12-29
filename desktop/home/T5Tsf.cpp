@@ -21,7 +21,7 @@ static LONG g_objects = 0;
 
 // ---------- Talking to T5Input.exe ----------
 
-enum RequestType { kKey = 1, kShiftTap = 2, kToggle = 3, kReset = 4 };
+enum RequestType { kKey = 1, kShiftTap = 2, kToggle = 3, kReset = 4, kMethod = 5 };
 enum Modifiers { kCtrl = 1, kAlt = 2, kWin = 4, kShift = 8, kCaps = 16 };
 
 struct Request
@@ -441,6 +441,8 @@ public:
             result = keys->AdviseKeyEventSink(_client, static_cast<ITfKeyEventSink*>(this), TRUE);
             TF_PRESERVEDKEY toggle = { 'T', TF_MOD_ALT | TF_MOD_SHIFT };
             keys->PreserveKey(_client, GUID_T5Toggle, &toggle, kName, static_cast<ULONG>(wcslen(kName)));
+            TF_PRESERVEDKEY method = { 'J', TF_MOD_ALT | TF_MOD_SHIFT }; // strokes or Jyutping
+            keys->PreserveKey(_client, GUID_T5Method, &method, kName, static_cast<ULONG>(wcslen(kName)));
             keys->Release();
         }
         if (FAILED(result))
@@ -462,6 +464,8 @@ public:
         {
             TF_PRESERVEDKEY toggle = { 'T', TF_MOD_ALT | TF_MOD_SHIFT };
             keys->UnpreserveKey(GUID_T5Toggle, &toggle);
+            TF_PRESERVEDKEY method = { 'J', TF_MOD_ALT | TF_MOD_SHIFT };
+            keys->UnpreserveKey(GUID_T5Method, &method);
             keys->UnadviseKeyEventSink(_client);
             keys->Release();
         }
@@ -538,11 +542,11 @@ public:
     STDMETHODIMP OnPreservedKey(ITfContext*, REFGUID which, BOOL* eaten)
     {
         *eaten = FALSE;
-        if (IsEqualGUID(which, GUID_T5Toggle))
+        if (IsEqualGUID(which, GUID_T5Toggle) || IsEqualGUID(which, GUID_T5Method))
         {
             _shiftAlone = false;
             Reply reply;
-            if (Send(kToggle, 0, 0, &reply)) *eaten = TRUE;
+            if (Send(IsEqualGUID(which, GUID_T5Toggle) ? kToggle : kMethod, 0, 0, &reply)) *eaten = reply.eaten ? TRUE : FALSE;
         }
         return S_OK;
     }

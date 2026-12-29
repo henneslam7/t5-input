@@ -111,6 +111,15 @@ namespace T5InputDesktop
                         || NativeMethods.IsKeyDown(NativeMethods.VK_LSHIFT)
                         || NativeMethods.IsKeyDown(NativeMethods.VK_RSHIFT);
 
+                    // Alt+Shift+J switches between strokes and 粵拼
+                    if (isKeyDown && vk == 0x4A && alt && shift && !ctrl && !win && _engine.IsEnabled)
+                    {
+                        _shiftInterrupted = true;
+                        _suppressedVks.Add(vk);
+                        _engine.ToggleInputMethod();
+                        return new IntPtr(1);
+                    }
+
                     // Global hotkey: Alt+Shift+T toggles IME enabled/paused
                     if (isKeyDown && vk == 0x54 && alt && shift && !ctrl && !win)
                     {

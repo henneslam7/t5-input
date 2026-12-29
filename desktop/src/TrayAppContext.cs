@@ -28,6 +28,7 @@ namespace T5InputDesktop
 
         private readonly ToolStripMenuItem _miMode;
         private readonly ToolStripMenuItem _miEnable;
+        private readonly ToolStripMenuItem _miJyutping;
         private readonly ToolStripMenuItem _miKeyGuide;
         private readonly ToolStripMenuItem _miFullWidthPunct;
 #if HOME
@@ -79,6 +80,10 @@ namespace T5InputDesktop
             _miEnable = new ToolStripMenuItem("啟用 T5  (Alt+Shift+T)");
             _miEnable.Click += delegate(object s, EventArgs e) { _engine.ToggleEnabled(); };
             menu.Items.Add(_miEnable);
+
+            _miJyutping = new ToolStripMenuItem("粵拼模式  (Alt+Shift+J)");
+            _miJyutping.Click += delegate(object s, EventArgs e) { _engine.ToggleInputMethod(); };
+            menu.Items.Add(_miJyutping);
 
 #if HOME
             _miGameMode = new ToolStripMenuItem("遊戲模式");
@@ -347,6 +352,7 @@ namespace T5InputDesktop
             _candidateForm.BeginInvoke(new Action(delegate
             {
                 UpdateTrayVisuals();
+                SyncSettingsChecks();
                 _toastForm.ShowToast(toastText, isEnabled && isChinese ? ToastKind.Active : ToastKind.Neutral, 900);
             }));
         }
@@ -389,7 +395,7 @@ namespace T5InputDesktop
             bool enabled = _engine.IsEnabled;
             bool chinese = _engine.IsChineseMode;
 
-            using (Bitmap art = TrayArt.DrawIcon(enabled, chinese, Theme.Chrome(_dict.Settings)))
+            using (Bitmap art = TrayArt.DrawIcon(enabled, chinese, _dict.Settings.Jyutping, Theme.Chrome(_dict.Settings)))
             {
                 IntPtr handle = art.GetHicon();
                 _trayIcon.Icon = Icon.FromHandle(handle);
@@ -409,6 +415,8 @@ namespace T5InputDesktop
             _miMode.Checked = enabled && chinese;
             _miMode.Enabled = enabled;
             _miEnable.Checked = enabled;
+            _miJyutping.Checked = _dict.Settings.Jyutping;
+            _miJyutping.Enabled = enabled;
             _miEnable.Text = enabled ? "啟用中 (Alt+Shift+T 暫停)" : "已暫停 (Alt+Shift+T 啟用)";
         }
 

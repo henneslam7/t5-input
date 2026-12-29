@@ -23,7 +23,7 @@ foreach ($f in 'T5Input.exe', 't5tsf64.dll', 't5tsf32.dll') {
     Copy-Item -Path (Join-Path $build $f) -Destination $appDir
 }
 Copy-Item -Path (Join-Path $root 'THIRD_PARTY_LICENSES.txt') -Destination $appDir
-foreach ($f in 'dict_entries.tsv', 'assoc_index.tsv', 'dict_meta.json') {
+foreach ($f in 'dict_entries.tsv', 'assoc_index.tsv', 'jyutping_index.tsv', 'dict_meta.json') {
     Copy-Item -Path (Join-Path (Join-Path $root 't5-data') $f) -Destination (Join-Path $appDir 't5-data')
 }
 foreach ($f in 'Install.cmd', 'Uninstall.cmd', 'setup.ps1', 'README.txt') {

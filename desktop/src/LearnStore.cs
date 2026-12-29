@@ -119,6 +119,21 @@ namespace T5InputDesktop
             }
         }
 
+        // How often `ch` has been typed straight after `prev`.
+        public int PairCount(string prev, string ch)
+        {
+            lock (_lock)
+            {
+                Dictionary<string, int> next;
+                int n = 0;
+                if (_pairs.TryGetValue(prev, out next))
+                {
+                    next.TryGetValue(ch, out n);
+                }
+                return n;
+            }
+        }
+
         // Characters typed after `prev` at least twice, most frequent first.
         public List<string> NextChars(string prev, int limit)
         {

@@ -160,6 +160,17 @@ int main(int argc, char** argv)
     Expect("Shift tap switches to English", modern, ten + L"a");
     Tap(VK_SHIFT);
 
+    // Alt+Shift+J switches to Jyutping, where "ngo" spells the word for "I".
+    SetWindowTextW(modern, L"");
+    Focus(window, modern);
+    Key(VK_MENU, false); Key(VK_SHIFT, false); Tap('J'); Key(VK_SHIFT, true); Key(VK_MENU, true);
+    Pump(500);
+    Tap('N'); Tap('G'); Tap('O'); Tap(VK_SPACE);
+    Expect("Jyutping: n g o Space types the character for I", modern, std::wstring(1, L'\x6211'));
+    Tap(VK_ESCAPE);
+    Key(VK_MENU, false); Key(VK_SHIFT, false); Tap('J'); Key(VK_SHIFT, true); Key(VK_MENU, true);
+    Pump(500);
+
     Watch(classic);
     Focus(window, classic);
     Tap('U'); Tap('I'); Tap(VK_SPACE);

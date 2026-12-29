@@ -415,6 +415,36 @@ namespace T5InputDesktop
             dm.Settings.GameMode = false;
 #endif
 
+            // Jyutping: letters without tones, words, and typing on past a word
+            src.SpokenFreq = "一\t900\n二\t500\n三\t400\n大\t800\n大家\t700\n香\t300\n港\t300\n香港人\t600\n港口\t900\n";
+            dm.InstallDictionary(src, null);
+            dm.Learned.Clear();
+            Assert(JyutpingIndex.Key("ngo5 dei6") == "ngodei" && JyutpingIndex.Key("a?") == null, "Jyutping keys drop tones", ref passed, ref failed, log);
+            dm.Settings.Jyutping = true;
+            List<string> said = new List<string>();
+            InputEngine jyut = new InputEngine(dm);
+            jyut.CommitText += delegate(string s) { said.Add(s); };
+            Press(jyut, 0x44, 0x41, 0x41, 0x49); // daai
+            Assert(jyut.Candidates.Count > 0 && jyut.Candidates[0].Char == "大" && jyut.Candidates[0].Jyutping == "daai6", "Jyutping: daai offers 大", ref passed, ref failed, log);
+            Assert(jyut.Candidates.Exists(delegate(DictEntry e) { return e.Char == "大家"; }), "Jyutping: longer words complete", ref passed, ref failed, log);
+            jyut.ResetTransientState();
+            Press(jyut, 0x44, 0x41, 0x41, 0x49, 0x47, 0x41, 0x41, 0x20); // daaigaa
+            Assert(said.Count == 1 && said[0] == "大家", "Jyutping: daaigaa types 大家", ref passed, ref failed, log);
+            jyut.ResetTransientState();
+            said.Clear();
+            Press(jyut, 0x47, 0x41, 0x41, 0x44, 0x41, 0x41, 0x49, 0x20); // gaadaai: not one word
+            Assert(said.Count == 1 && said[0] == "家" && jyut.InputBuffer == "daai", "Jyutping: the rest of the letters stay", ref passed, ref failed, log);
+            Press(jyut, 0x20);
+            Assert(said.Count == 2 && said[1] == "大" && jyut.InputBuffer == "", "Jyutping: then the next word", ref passed, ref failed, log);
+            Assert(!jyut.HandleKeyDown(0x55, true, false, false, false), "Jyutping: Ctrl shortcuts pass", ref passed, ref failed, log);
+            jyut.ToggleInputMethod();
+            Press(jyut, 0x55);
+            Assert(!dm.Settings.Jyutping && jyut.InputBuffer == "1", "Switching back types strokes again", ref passed, ref failed, log);
+            DictManager restarted = new DictManager(dir);
+            restarted.LoadAllFromDisk();
+            Assert(restarted.LookupJyutping("hoeng", 9)[0].Char == "香", "Jyutping index survives a restart", ref passed, ref failed, log);
+            dm.Learned.Clear();
+
             // macOS layout swaps the two letter rows; the numpad stays
             dm.Settings.SwapKeyRows = true;
             InputEngine mac = new InputEngine(dm);

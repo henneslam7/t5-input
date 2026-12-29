@@ -29,7 +29,7 @@ namespace T5InputDesktop
     // The part with no Windows calls, so the self-test can drive it.
     internal class TipHandler
     {
-        public const int Key = 1, ShiftTap = 2, Toggle = 3, Reset = 4;
+        public const int Key = 1, ShiftTap = 2, Toggle = 3, Reset = 4, Method = 5;
         public const int Ctrl = 1, Alt = 2, Win = 4, Shift = 8, Caps = 16;
 
         private readonly InputEngine _engine;
@@ -72,6 +72,11 @@ namespace T5InputDesktop
                 else if (bypass)
                 {
                     return reply;
+                }
+                else if (request.Type == Method)
+                {
+                    reply.Eaten = _engine.IsEnabled;
+                    _engine.ToggleInputMethod();
                 }
                 else if (request.Type == ShiftTap)
                 {

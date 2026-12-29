@@ -109,6 +109,7 @@ namespace T5InputDesktop
         public bool GuideSeen { get; set; }
         public bool GameMode { get; set; } // home edition: paused until Alt+Shift+T, paused again after Enter or Esc
         public bool SwapKeyRows { get; set; } // J K L = 一丨丿 and U I O = 丶乙＊, as on macOS
+        public bool TrayPinned { get; set; } // home edition: the tray icon was put on the taskbar once
         public bool Jyutping { get; set; } // type 粵拼 instead of strokes
 
         public AppSettings()
@@ -126,6 +127,7 @@ namespace T5InputDesktop
             GuideSeen = false;
             GameMode = false;
             SwapKeyRows = false;
+            TrayPinned = false;
             Jyutping = false;
         }
     }

@@ -87,6 +87,14 @@ jobs:
           if (-not $p.WaitForExit(90000)) { $p.Kill(); Get-Content e2e.log; throw "Typing test hung" }
           Get-Content e2e.log
           $failed = $p.ExitCode
+          # Did Windows make a tray icon entry, and did T5 pin it?
+          $pins = Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue |
+              ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.ExecutablePath -like '*\T5Input\T5Input.exe' }
+          if (-not $pins) { Write-Output 'Tray pin: this runner made no tray entry, not checked' }
+          foreach ($pin in $pins) {
+              Write-Output "Tray pin: IsPromoted=$($pin.IsPromoted)"
+              if ($pin.IsPromoted -ne 1) { $failed = 1 }
+          }
           powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Remove -Unattended
           if ($failed -ne 0) { throw "Typing test failed" }
 

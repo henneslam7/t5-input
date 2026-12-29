@@ -195,6 +195,8 @@ namespace T5InputDesktop
             UpdateTrayVisuals();
 
 #if HOME
+            KeepTrayIconVisible();
+
             // Keys arrive from the text service, so there is no keyboard hook.
             _server = new TipServer(delegate(TipRequest request)
             {
@@ -434,6 +436,38 @@ namespace T5InputDesktop
 
 #if HOME
         // Turning game mode on pauses T5 at once; turning it off brings T5 back.
+        // Once, after Windows has first seen the icon, move it out from behind "^".
+        // Only once, so that the user can hide it again.
+        private void KeepTrayIconVisible()
+        {
+            if (_dict.Settings.TrayPinned)
+            {
+                return;
+            }
+            int attempts = 0;
+            Timer timer = new Timer();
+            timer.Interval = 1500;
+            timer.Tick += delegate(object s, EventArgs e)
+            {
+                attempts++;
+                bool done = TrayPin.Promote(TrayPin.NotifyIconSettings, Application.ExecutablePath);
+                if (done)
+                {
+                    // Show the icon again so that Windows reads the new setting.
+                    _trayIcon.Visible = false;
+                    _trayIcon.Visible = true;
+                    _dict.Settings.TrayPinned = true;
+                    _dict.SaveSettings();
+                }
+                if (done || attempts >= 20)
+                {
+                    timer.Stop();
+                    timer.Dispose();
+                }
+            };
+            timer.Start();
+        }
+
         private void ApplyGameMode()
         {
             bool on = _dict.Settings.GameMode;

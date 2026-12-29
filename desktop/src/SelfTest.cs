@@ -445,6 +445,35 @@ namespace T5InputDesktop
             Assert(restarted.LookupJyutping("hoeng", 9)[0].Char == "香", "Jyutping index survives a restart", ref passed, ref failed, log);
             dm.Learned.Clear();
 
+#if HOME
+            // Pinning the tray icon, tried on a throwaway registry key
+            string pinRoot = @"Software\T5InputSelfTest" + Guid.NewGuid().ToString("N");
+            using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(pinRoot))
+            {
+                using (Microsoft.Win32.RegistryKey mine = key.CreateSubKey("1"))
+                {
+                    mine.SetValue("ExecutablePath", "{6D809377}\\T5Input\\T5Input.exe");
+                    mine.SetValue("IsPromoted", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+                using (Microsoft.Win32.RegistryKey theirs = key.CreateSubKey("2"))
+                {
+                    theirs.SetValue("ExecutablePath", "C:\\Other\\T5Input.exe");
+                }
+            }
+            Assert(TrayPin.Promote(pinRoot, "C:\\Program Files\\T5Input\\T5Input.exe"), "Tray pin finds T5's icon", ref passed, ref failed, log);
+            using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(pinRoot))
+            {
+                using (Microsoft.Win32.RegistryKey mine = key.OpenSubKey("1"))
+                using (Microsoft.Win32.RegistryKey theirs = key.OpenSubKey("2"))
+                {
+                    Assert(1.Equals(mine.GetValue("IsPromoted")) && theirs.GetValue("IsPromoted") == null,
+                        "Tray pin changes only T5's icon", ref passed, ref failed, log);
+                }
+            }
+            Assert(!TrayPin.Promote(pinRoot, "C:\\Nowhere\\T5Input.exe"), "Tray pin waits for an unknown icon", ref passed, ref failed, log);
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(pinRoot, false);
+#endif
+
             // macOS layout swaps the two letter rows; the numpad stays
             dm.Settings.SwapKeyRows = true;
             InputEngine mac = new InputEngine(dm);

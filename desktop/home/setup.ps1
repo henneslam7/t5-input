@@ -55,6 +55,7 @@ if (-not $Remove -and -not $Unattended) {
     Write-Host '  3. 登入 Windows 時自動啟動 T5'
     Write-Host '  4. 在「開始」功能表加入捷徑'
     Write-Host '  5. 將 T5 加到你的輸入法清單（如未有「中文（香港）」會一併加入）'
+    Write-Host '  6. T5 第一次啟動時，令圖示固定顯示在工作列（Windows 11）'
     Write-Host '日後可用 Uninstall.cmd 移除。'
     if ((Read-Host '按 Y 然後 Enter 繼續') -ne 'y') {
         Write-Host '已取消，沒有作任何改動。'

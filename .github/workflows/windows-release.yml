@@ -74,6 +74,7 @@ jobs:
           Start-Process (Join-Path $app 'T5Input.exe') -ArgumentList '--background'
           Start-Sleep -Seconds 6
           $p = Start-Process .\home-build\obj\t5e2e.exe -NoNewWindow -PassThru -RedirectStandardOutput e2e.log
+          $null = $p.Handle  # without this, ExitCode stays empty
           if (-not $p.WaitForExit(90000)) { $p.Kill(); Get-Content e2e.log; throw "Typing test hung" }
           Get-Content e2e.log
           $failed = $p.ExitCode
@@ -92,6 +93,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: T5Input-Windows
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: T5Input-Home
 
       - name: Publish the Release
         env:
@@ -117,6 +122,10 @@ jobs:
           此檔案由 GitHub Actions 根據本專案的公開原始碼自動編譯（commit ${GITHUB_SHA}）。
 
           SHA-256：\`${hash}\`
+
+          ## 家用版（安裝版，早期版本）
+
+          下載 **T5Input-Home.zip**，解壓縮後雙擊 \`Install.cmd\`（需要管理員權限），再按 Win + Space 選「T5 筆畫輸入法」。
           NOTES
-          gh release create "$version" T5Input-Windows.zip --target "$GITHUB_SHA" \
+          gh release create "$version" T5Input-Windows.zip T5Input-Home.zip --target "$GITHUB_SHA" \
             --title "T5 筆畫輸入法 $version（Windows）" --notes-file notes.md

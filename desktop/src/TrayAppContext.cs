@@ -25,8 +25,10 @@ namespace T5InputDesktop
         private readonly ToolStripMenuItem _miEnable;
         private readonly ToolStripMenuItem _miKeyGuide;
         private readonly ToolStripMenuItem _miFullWidthPunct;
+#if HOME
         private readonly ToolStripMenuItem _miGameMode;
         private bool _gameModeApplied;
+#endif
 
         private SettingsForm _settingsForm;
         private IntPtr _lastForegroundHwnd = IntPtr.Zero;
@@ -39,11 +41,13 @@ namespace T5InputDesktop
             _dict.LoadAllFromDisk();
 
             _engine = new InputEngine(_dict);
+#if HOME
             _gameModeApplied = _dict.Settings.GameMode;
             if (_gameModeApplied)
             {
                 _engine.SetEnabled(false);
             }
+#endif
             _candidateForm = new CandidateForm(_engine, _dict);
             _toastForm = new StatusToastForm(_dict);
 
@@ -68,6 +72,7 @@ namespace T5InputDesktop
             _miEnable.Click += delegate(object s, EventArgs e) { _engine.ToggleEnabled(); };
             menu.Items.Add(_miEnable);
 
+#if HOME
             _miGameMode = new ToolStripMenuItem("遊戲模式");
             _miGameMode.Checked = _dict.Settings.GameMode;
             _miGameMode.Click += delegate(object s, EventArgs e)
@@ -78,6 +83,7 @@ namespace T5InputDesktop
                 SyncSettingsChecks();
             };
             menu.Items.Add(_miGameMode);
+#endif
 
             menu.Items.Add(new ToolStripSeparator());
 
@@ -181,7 +187,7 @@ namespace T5InputDesktop
             else
             {
                 WarmCache();
-                _toastForm.ShowToast(_dict.Settings.GameMode ? "T5 已就緒（遊戲模式）" : "T5 已就緒 (中 T5)", ToastKind.Active, 1100);
+                _toastForm.ShowToast(_engine.IsEnabled ? "T5 已就緒 (中 T5)" : "T5 已就緒（遊戲模式）", ToastKind.Active, 1100);
                 if (_dict.NeedsWeeklyRefresh())
                 {
                     StartDictionaryRefresh(true);
@@ -376,6 +382,7 @@ namespace T5InputDesktop
             _miEnable.Text = enabled ? "啟用中 (Alt+Shift+T 暫停)" : "已暫停 (Alt+Shift+T 啟用)";
         }
 
+#if HOME
         // Turning game mode on pauses T5 at once; turning it off brings T5 back.
         private void ApplyGameMode()
         {
@@ -389,6 +396,7 @@ namespace T5InputDesktop
             _engine.SetEnabled(!on);
             _toastForm.ShowToast(on ? "遊戲模式：開" : "遊戲模式：關", on ? ToastKind.Neutral : ToastKind.Active, 1100);
         }
+#endif
 
         private void SyncSettingsChecks()
         {
@@ -415,7 +423,9 @@ namespace T5InputDesktop
                 {
                     _miKeyGuide.Checked = _dict.Settings.ShowKeyGuide;
                     _miFullWidthPunct.Checked = _dict.Settings.FullWidthPunctuation;
+#if HOME
                     ApplyGameMode();
+#endif
                     _candidateForm.SyncWithEngine();
                     UpdateTrayVisuals();
                 });

@@ -105,7 +105,8 @@ namespace T5InputDesktop
         public bool Learning { get; set; }
         public bool RelatedNumberKeys { get; set; }
         public bool GuideSeen { get; set; }
-        public bool GameMode { get; set; } // paused until Alt+Shift+T, paused again after Enter or Esc
+        public bool GameMode { get; set; } // home edition: paused until Alt+Shift+T, paused again after Enter or Esc
+        public bool SwapKeyRows { get; set; } // J K L = 一丨丿 and U I O = 丶乙＊, as on macOS
 
         public AppSettings()
         {
@@ -121,6 +122,7 @@ namespace T5InputDesktop
             RelatedNumberKeys = true;
             GuideSeen = false;
             GameMode = false;
+            SwapKeyRows = false;
         }
     }
 

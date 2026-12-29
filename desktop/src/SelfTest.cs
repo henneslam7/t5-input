@@ -352,6 +352,7 @@ namespace T5InputDesktop
             Assert(!engine.HandleKeyDown(0x55, false, false, false, false) && engine.InputBuffer == "", "Caps Lock lets letters through", ref passed, ref failed, log);
             engine.CapsLockOn = false;
 
+#if HOME
             // Game mode: paused until asked for, paused again once the chat line is sent
             const int enter = NativeMethods.VK_RETURN, esc = NativeMethods.VK_ESCAPE;
             dm.Settings.GameMode = true;
@@ -377,6 +378,26 @@ namespace T5InputDesktop
             dm.Settings.GameMode = false;
             game.HandleKeyDown(enter, false, false, false, false);
             Assert(game.IsEnabled, "Without game mode, Enter never pauses", ref passed, ref failed, log);
+#else
+            // The company edition has no game mode, whatever settings.json says
+            dm.Settings.GameMode = true;
+            InputEngine office = new InputEngine(dm);
+            office.HandleKeyDown(NativeMethods.VK_RETURN, false, false, false, false);
+            Assert(office.IsEnabled, "Company edition: Enter never pauses", ref passed, ref failed, log);
+            dm.Settings.GameMode = false;
+#endif
+
+            // macOS layout swaps the two letter rows; the numpad stays
+            dm.Settings.SwapKeyRows = true;
+            InputEngine mac = new InputEngine(dm);
+            Press(mac, 0x4A, 0x4B, 0x4C, 0x55, 0x49, 0x4F);
+            Assert(mac.InputBuffer == "123456", "Swapped rows: J K L U I O type strokes 1 to 6", ref passed, ref failed, log);
+            mac.ResetTransientState();
+            Press(mac, 0x67, 0x68, 0x69, 0x64, 0x65, 0x66);
+            Assert(mac.InputBuffer == "123456", "Swapped rows: the numpad does not move", ref passed, ref failed, log);
+            Assert(InputEngine.KeyHint(true).StartsWith("J一 K丨 L丿") && InputEngine.KeyHint(false).StartsWith("U一 I丨 O丿"),
+                "Key hints follow the layout", ref passed, ref failed, log);
+            dm.Settings.SwapKeyRows = false;
 
             // Suggestions use the last two characters
             engine.ResetTransientState();

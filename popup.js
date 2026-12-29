@@ -3,6 +3,8 @@
 
   const STROKE_ICONS = { '1': '一', '2': '丨', '3': '丿', '4': '丶', '5': '乙', '6': '＊' };
   const KEY_MAP = { u: '1', i: '2', o: '3', j: '4', k: '5', l: '6' };
+  // J K L = 一丨丿 and U I O = 丶乙＊, as on macOS. The numpad never moves.
+  const SWAPPED_KEY_MAP = { j: '1', k: '2', l: '3', u: '4', i: '5', o: '6' };
   const NUMPAD_MAP = {
     Numpad7: '1', Numpad8: '2', Numpad9: '3',
     Numpad4: '4', Numpad5: '5', Numpad6: '6'
@@ -19,7 +21,7 @@
   const ACCENT_SWATCHES = ['#1d5fbf', '#1f7a4d', '#6b3fa0', '#d6336c', '#f08c00', '#ffd23f'];
   const DEFAULT_SETTINGS = {
     theme: 'system', panel: '#1f2a44', accent: '', size: 'medium',
-    nextStroke: true, keyGuide: true, numberKeys: true, learning: true
+    nextStroke: true, keyGuide: true, numberKeys: true, learning: true, swapRows: false
   };
 
   // --- DOM ---
@@ -69,6 +71,7 @@
     }
     document.documentElement.style.setProperty('--char', CHAR_SIZES[settings.size] || CHAR_SIZES.medium);
     $('key-guide').style.display = settings.keyGuide ? 'block' : 'none';
+    buildKeyGuide();
     $('cand-footer').textContent = (settings.nextStroke ? '小格 = 下一筆　' : '') + 'Space 選字　Esc 取消';
 
     document.querySelectorAll('[data-set]').forEach((button) => {
@@ -110,9 +113,11 @@
   }
 
   // ---------- Key guide ----------
+  const keyMap = () => (settings.swapRows ? SWAPPED_KEY_MAP : KEY_MAP);
+
   function buildKeyGuide() {
     keyGrid.textContent = '';
-    for (const [letter, code] of Object.entries(KEY_MAP)) {
+    for (const [letter, code] of Object.entries(keyMap())) {
       const cell = el('div', 'key-cell');
       cell.dataset.code = code;
       cell.append(el('span', 'key-letter', letter.toUpperCase()), el('span', 'key-stroke', STROKE_ICONS[code]));
@@ -364,7 +369,7 @@
 
     const key = e.key.toLowerCase();
     const numpad = e.location === 3 && NUMPAD_MAP[e.code];
-    const letter = !e.shiftKey && !e.getModifierState('CapsLock') && KEY_MAP[key];
+    const letter = !e.shiftKey && !e.getModifierState('CapsLock') && keyMap()[key];
     if (numpad || letter) {
       e.preventDefault();
       inputBuffer += numpad || letter;

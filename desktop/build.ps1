@@ -1,4 +1,7 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿# -HomeEdition builds the installed version (game mode). Without it you get the portable company version.
+param([switch]$HomeEdition)
+
+$ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
@@ -79,9 +82,14 @@ $fs.Close()
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $sources = Get-ChildItem -Path (Join-Path $root 'src') -Filter '*.cs' | ForEach-Object { $_.FullName }
 
-$outExe = Join-Path $root 'T5Input.exe'
-$stageExe = Join-Path $root 'T5Input.new.exe'
-$oldExe = Join-Path $root 'T5Input.old.exe'
+$outDir = $root
+if ($HomeEdition) {
+    $outDir = Join-Path $root 'home-build'
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+}
+$outExe = Join-Path $outDir 'T5Input.exe'
+$stageExe = Join-Path $outDir 'T5Input.new.exe'
+$oldExe = Join-Path $outDir 'T5Input.old.exe'
 
 Remove-Item -Path $stageExe -Force -ErrorAction SilentlyContinue
 
@@ -98,7 +106,9 @@ $compileArgs = @(
     '/r:System.Windows.Forms.dll',
     '/r:System.Net.Http.dll',
     '/r:System.Web.Extensions.dll'
-) + $sources
+)
+if ($HomeEdition) { $compileArgs += '/define:HOME' }
+$compileArgs += $sources
 
 & $csc @compileArgs
 if ($LASTEXITCODE -ne 0) {

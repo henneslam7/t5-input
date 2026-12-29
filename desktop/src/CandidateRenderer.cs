@@ -19,8 +19,8 @@ namespace T5InputDesktop
     // also be rendered to an image for previews.
     public class CandidateRenderer : IDisposable
     {
-        private const string StrokeHint = "U一 I丨 O丿 J丶 K乙 L＊ · 小格=下一筆 · Space選字 · Esc取消";
-        private const string PlainHint = "U一 I丨 O丿 J丶 K乙 L＊ · Space選字 · PgUp/Dn翻頁 · Esc取消";
+        private const string StrokeHint = " · 小格=下一筆 · Space選字 · Esc取消";
+        private const string PlainHint = " · Space選字 · PgUp/Dn翻頁 · Esc取消";
         private const string PickerHint = "1-9/Space選取 · PgUp/Dn翻頁 · Tab/`切換Emoji · Esc取消";
 
         private readonly InputEngine _engine;
@@ -97,7 +97,7 @@ namespace T5InputDesktop
 
         private string FooterText
         {
-            get { return _engine.IsPickerOpen ? PickerHint : (ShowNext ? StrokeHint : PlainHint); }
+            get { return _engine.IsPickerOpen ? PickerHint : InputEngine.KeyHint(_dict.Settings.SwapKeyRows) + (ShowNext ? StrokeHint : PlainHint); }
         }
 
         private Size LayoutComposing(Graphics g)

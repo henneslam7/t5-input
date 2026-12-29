@@ -52,8 +52,12 @@ namespace T5InputDesktop
         private CheckBox _relatedNumCheck;
         private Label _relatedHintLbl;
         private CheckBox _punctCheck;
+        private CheckBox _swapCheck;
+        private Label _swapHintLbl;
+#if HOME
         private CheckBox _gameCheck;
         private Label _gameHintLbl;
+#endif
         private CheckBox _learnCheck;
         private Label _learnHintLbl;
         private Button _clearLearnBtn;
@@ -279,12 +283,18 @@ namespace T5InputDesktop
                 delegate(bool on) { _dict.Settings.RelatedNumberKeys = on; });
             _relatedHintLbl = MakeLabel(page, "顯示關聯詞時如要輸入數字，請先按 Esc。", "muted");
 
+            _swapCheck = AddCheck(page, "上下兩排按鍵對調（macOS 筆劃習慣）", _dict.Settings.SwapKeyRows,
+                delegate(bool on) { _dict.Settings.SwapKeyRows = on; ShowKeyRows(); });
+            _swapHintLbl = MakeLabel(page, "", "muted");
+
             _punctCheck = AddCheck(page, "全形標點符號", _dict.Settings.FullWidthPunctuation,
                 delegate(bool on) { _dict.Settings.FullWidthPunctuation = on; });
 
+#if HOME
             _gameCheck = AddCheck(page, "遊戲模式", _dict.Settings.GameMode,
                 delegate(bool on) { _dict.Settings.GameMode = on; });
             _gameHintLbl = MakeLabel(page, "平時暫停。按 Alt+Shift+T 才打字；按 Enter 或 Esc 後自動暫停。", "muted");
+#endif
 
             _learnCheck = AddCheck(page, "記住我選過的字", _dict.Settings.Learning,
                 delegate(bool on) { _dict.Settings.Learning = on; });
@@ -295,7 +305,7 @@ namespace T5InputDesktop
             _keysTitleLbl = MakeLabel(page, "按鍵", "bold");
             string[,] keys = new string[,]
             {
-                { "U I O J K L", "一 丨 丿 丶 乙 ＊（或 Numpad 7 8 9 4 5 6）" },
+                { "", "一 丨 丿 丶 乙 ＊（或 Numpad 7 8 9 4 5 6）" },
                 { "Space / 1–9", "選字" },
                 { "PgUp / PgDn", "翻頁" },
                 { "Backspace / Esc", "刪一筆 / 取消" },
@@ -308,6 +318,25 @@ namespace T5InputDesktop
                 _keyLeftLabels.Add(MakeLabel(page, keys[i, 0], null));
                 _keyRightLabels.Add(MakeLabel(page, keys[i, 1], "muted"));
             }
+            ShowKeyRows();
+        }
+
+        // Keeps the key list and its hint in step with the chosen layout.
+        private void ShowKeyRows()
+        {
+            bool swap = _dict.Settings.SwapKeyRows;
+            if (_keyLeftLabels.Count > 0)
+            {
+                string[] letters = new string[6];
+                for (int i = 0; i < letters.Length; i++)
+                {
+                    letters[i] = InputEngine.StrokeLetter((char)('1' + i), swap).ToString();
+                }
+                _keyLeftLabels[0].Text = string.Join(" ", letters);
+            }
+            _swapHintLbl.Text = swap
+                ? "J K L = 一 丨 丿，U I O = 丶 乙 ＊。Numpad 不變。"
+                : "U I O = 一 丨 丿，J K L = 丶 乙 ＊。";
         }
 
         private void BuildWordsPage(Panel page)
@@ -499,14 +528,22 @@ namespace T5InputDesktop
             _relatedHintLbl.Location = new Point(pad + S(20), y);
             y += _relatedHintLbl.Height + S(16);
 
+            _swapCheck.Location = new Point(pad, y);
+            y += _swapCheck.Height + S(4);
+            _swapHintLbl.MaximumSize = new Size(Math.Max(S(180), pageW - S(20)), 0);
+            _swapHintLbl.Location = new Point(pad + S(20), y);
+            y += _swapHintLbl.Height + S(16);
+
             _punctCheck.Location = new Point(pad, y);
             y += _punctCheck.Height + S(16);
 
+#if HOME
             _gameCheck.Location = new Point(pad, y);
             y += _gameCheck.Height + S(4);
             _gameHintLbl.MaximumSize = new Size(Math.Max(S(180), pageW - S(20)), 0);
             _gameHintLbl.Location = new Point(pad + S(20), y);
             y += _gameHintLbl.Height + S(16);
+#endif
 
             int clearW = S(96);
             int clearH = S(30);
@@ -664,7 +701,9 @@ namespace T5InputDesktop
         {
             _keyGuideCheck.Checked = _dict.Settings.ShowKeyGuide;
             _punctCheck.Checked = _dict.Settings.FullWidthPunctuation;
+#if HOME
             _gameCheck.Checked = _dict.Settings.GameMode;
+#endif
         }
 
         private CheckBox AddCheck(Control parent, string text, bool value, Action<bool> apply)
@@ -798,8 +837,8 @@ namespace T5InputDesktop
                 _previewRenderer = new CandidateRenderer(_previewEngine, _dict);
             }
             _previewEngine.ResetTransientState();
-            _previewEngine.HandleKeyDown(0x4F, false, false, false, false); // 丿
-            _previewEngine.HandleKeyDown(0x55, false, false, false, false); // 一
+            _previewEngine.HandleKeyDown(0x69, false, false, false, false); // 丿 (numpad: same in both layouts)
+            _previewEngine.HandleKeyDown(0x67, false, false, false, false); // 一
 
             Size size;
             using (Graphics g = CreateGraphics())

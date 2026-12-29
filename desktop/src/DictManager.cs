@@ -166,7 +166,31 @@ namespace T5InputDesktop
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "T5Input");
                 Directory.CreateDirectory(fallback);
+                SeedDataDir(portableDir, fallback);
                 return fallback;
+            }
+        }
+
+        // An installed copy cannot write beside the exe, so each user starts from
+        // the dictionary that was installed with it.
+        private static void SeedDataDir(string from, string to)
+        {
+            string[] files = { "dict_entries.tsv", "assoc_index.tsv", "dict_meta.json" };
+            try
+            {
+                foreach (string name in files)
+                {
+                    string source = Path.Combine(from, name);
+                    string target = Path.Combine(to, name);
+                    if (File.Exists(source) && !File.Exists(target))
+                    {
+                        File.Copy(source, target);
+                    }
+                }
+            }
+            catch
+            {
+                // The dictionary can still be downloaded.
             }
         }
 

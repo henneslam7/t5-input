@@ -50,9 +50,10 @@ namespace T5InputDesktop
 
             _intro = new Label();
             _intro.Font = _uiFont;
+            bool swap = dict.Settings.SwapKeyRows;
             _intro.Text = "按書寫筆順輸入，只分五種筆畫：\r\n\r\n"
-                + "U = 一 橫　　I = 丨 直　　O = 丿 撇\r\n"
-                + "J = 丶 點/捺　K = 乙 折　　L = ＊ 不確定\r\n\r\n"
+                + Key('1', swap) + " = 一 橫　　" + Key('2', swap) + " = 丨 直　　" + Key('3', swap) + " = 丿 撇\r\n"
+                + Key('4', swap) + " = 丶 點/捺　" + Key('5', swap) + " = 乙 折　　" + Key('6', swap) + " = ＊ 不確定\r\n\r\n"
                 + "不必打完：看到要的字，按 Space 或數字鍵。\r\n"
                 + "按一下 Shift 切換中英；Alt+Shift+T 暫停。";
             Controls.Add(_intro);
@@ -178,19 +179,24 @@ namespace T5InputDesktop
                     break;
                 }
             }
-            string text = "筆順：" + InputEngine.FormatStrokeIcons(code) + "\r\n按 " + Keys(code.Substring(0, enough));
+            string text = "筆順：" + InputEngine.FormatStrokeIcons(code) + "\r\n按 " + Keys(code.Substring(0, enough), dict.Settings.SwapKeyRows);
             return enough < code.Length
                 ? text + " 便可看到「" + ch + "」，不必打完。"
                 : text + " 後選「" + ch + "」。";
         }
 
-        private static string Keys(string code)
+        private static string Key(char digit, bool swap)
+        {
+            return InputEngine.StrokeLetter(digit, swap).ToString();
+        }
+
+        private static string Keys(string code, bool swap)
         {
             StringBuilder sb = new StringBuilder();
             foreach (char d in code)
             {
                 if (sb.Length > 0) sb.Append(' ');
-                sb.Append("UIOJK"[d - '1']);
+                sb.Append(InputEngine.StrokeLetter(d, swap));
             }
             return sb.ToString();
         }

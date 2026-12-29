@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Collections.Generic;
 
 namespace T5InputDesktop
@@ -242,26 +243,48 @@ namespace T5InputDesktop
             return string.Join(string.Empty, icons);
         }
 
-        private static char MapVkToStroke(int vkCode)
+        // The letter that types a stroke code ('1' to '6') in the chosen layout.
+        public static char StrokeLetter(char digit, bool swapRows)
         {
+            const string Standard = "UIOJKL";
+            const string Swapped = "JKLUIO";
+            return (swapRows ? Swapped : Standard)[digit - '1'];
+        }
+
+        // "U一 I丨 O丿 J丶 K乙 L＊", or the swapped rows.
+        public static string KeyHint(bool swapRows)
+        {
+            StringBuilder sb = new StringBuilder();
+            for (char digit = '1'; digit <= '6'; digit++)
+            {
+                if (sb.Length > 0) sb.Append(' ');
+                sb.Append(StrokeLetter(digit, swapRows)).Append(GetStrokeIcon(digit));
+            }
+            return sb.ToString();
+        }
+
+        private static char MapVkToStroke(int vkCode, bool swapRows)
+        {
+            if (vkCode >= 0x41 && vkCode <= 0x5A) // letters follow the layout; the numpad never moves
+            {
+                for (char digit = '1'; digit <= '6'; digit++)
+                {
+                    if (StrokeLetter(digit, swapRows) == vkCode) return digit;
+                }
+                return '\0';
+            }
             switch (vkCode)
             {
-                case 0x55: // U
                 case 0x67: // Numpad7
                     return '1';
-                case 0x49: // I
                 case 0x68: // Numpad8
                     return '2';
-                case 0x4F: // O
                 case 0x69: // Numpad9
                     return '3';
-                case 0x4A: // J
                 case 0x64: // Numpad4
                     return '4';
-                case 0x4B: // K
                 case 0x65: // Numpad5
                     return '5';
-                case 0x4C: // L
                 case 0x66: // Numpad6
                     return '6';
                 default:
@@ -285,11 +308,13 @@ namespace T5InputDesktop
             {
                 ResetTransientState();
             }
+#if HOME
             else if (_dict.Settings.GameMode)
             {
                 // Asking for T5 in a game always means Chinese.
                 _isChineseMode = true;
             }
+#endif
             RaiseModeChanged(_isEnabled ? (_isChineseMode ? "中 T5" : "EN") : "T5 已暫停", _isChineseMode, _isEnabled);
             RaiseStateChanged();
         }
@@ -478,6 +503,7 @@ namespace T5InputDesktop
 
         public bool HandleKeyDown(int vkCode, bool ctrl, bool alt, bool win, bool shift)
         {
+#if HOME
             // Game mode: sending or cancelling a chat line hands the keys back.
             // The game still receives the Enter or Esc.
             if (_isEnabled && _dict.Settings.GameMode && !alt && !win
@@ -488,6 +514,7 @@ namespace T5InputDesktop
                 SetEnabled(false);
                 return false;
             }
+#endif
 
             if (!_isEnabled || !_isChineseMode || ctrl || alt || win)
             {
@@ -600,7 +627,7 @@ namespace T5InputDesktop
                 }
 
                 // Stroke key closes picker and begins composition seamlessly
-                if (MapVkToStroke(vkCode) != '\0')
+                if (MapVkToStroke(vkCode, _dict.Settings.SwapKeyRows) != '\0')
                 {
                     _pickerMode = PickerNone;
                     _candidates = new List<DictEntry>();
@@ -629,7 +656,7 @@ namespace T5InputDesktop
                 return true;
             }
 
-            char stroke = MapVkToStroke(vkCode);
+            char stroke = MapVkToStroke(vkCode, _dict.Settings.SwapKeyRows);
             if (stroke != '\0')
             {
                 _inputBuffer += stroke;

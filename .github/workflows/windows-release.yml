@@ -84,10 +84,20 @@ jobs:
         continue-on-error: true
         run: |
           $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
-          # Hosted runners exclude whole drives; undo that or a scan means nothing.
+          Get-Service WinDefend, WdNisSvc -ErrorAction SilentlyContinue | Format-Table Name, Status, StartType
+          # Hosted runners switch Defender off; turn it on for this step.
+          Remove-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender' -Recurse -Force -ErrorAction SilentlyContinue
+          sc.exe config WinDefend start= auto
+          sc.exe start WinDefend
+          Start-Sleep -Seconds 30
+          Get-Service WinDefend -ErrorAction SilentlyContinue | Format-Table Name, Status, StartType
+          $platform = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+          if ($platform) { $mp = Join-Path $platform.FullName 'MpCmdRun.exe' }
+          Write-Output "scanner: $mp"
+          # Drive-wide exclusions would make a scan mean nothing.
           foreach ($x in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $x }
           Set-MpPreference -DisableRealtimeMonitoring $true -MAPSReporting 2 -SubmitSamplesConsent 2
-          Update-MpSignature -ErrorAction Continue
+          & $mp -SignatureUpdate
           Get-MpComputerStatus | Format-List AMProductVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
           $d = Join-Path $env:RUNNER_TEMP 'scan'
           New-Item -ItemType Directory -Force $d | Out-Null

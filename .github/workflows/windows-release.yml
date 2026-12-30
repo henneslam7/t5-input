@@ -48,6 +48,18 @@ jobs:
           path: desktop/release/T5Input-Windows.zip
           if-no-files-found: error
 
+      - name: Open it for the first time
+        run: |
+          $p = Start-Process .\T5Input.exe -PassThru
+          Start-Sleep -Seconds 8
+          $p.Refresh()
+          $title = $p.MainWindowTitle
+          Stop-Process -Id $p.Id -Force
+          Write-Output "Window: $title"
+          $seen = (Get-Content t5-data\settings.json -Raw -Encoding UTF8 | ConvertFrom-Json).GuideSeen
+          if (-not $seen -or $title -notlike '*使用教學*') { throw "The tutorial did not open" }
+          Write-Output 'PASS: the tutorial opens the first time'
+
       - name: Build the home edition
         run: .\package-home.ps1
 

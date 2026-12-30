@@ -25,12 +25,6 @@ namespace T5InputDesktop
         private bool _layoutReady = false;
         private int _step = 0;
 
-#if HOME
-        private const int ExtraLine = 24; // for the "choose T5 first" line
-#else
-        private const int ExtraLine = 0;
-#endif
-
         public GuideForm(DictManager dict)
         {
             _dict = dict;
@@ -61,7 +55,7 @@ namespace T5InputDesktop
 #if HOME
                 "請先按 Win + Space 選「T5 筆畫輸入法」。\r\n"
 #else
-                string.Empty
+                "T5 在右下角系統列的紅色「中」圖示（可能收在「^」內）。\r\n"
 #endif
                 + "按書寫筆順輸入，只分五種筆畫：\r\n\r\n"
                 + Key('1', swap) + " = 一 橫　　" + Key('2', swap) + " = 丨 直　　" + Key('3', swap) + " = 丿 撇\r\n"
@@ -102,8 +96,8 @@ namespace T5InputDesktop
             _refresh.Tick += delegate(object s, EventArgs e) { ShowStep(); };
             _refresh.Start();
 
-            MinimumSize = new Size(S(420), S(390 + ExtraLine));
-            ClientSize = new Size(S(480), S(430 + ExtraLine));
+            MinimumSize = new Size(S(420), S(414));
+            ClientSize = new Size(S(480), S(454));
             _layoutReady = true;
             LayoutAll();
 
@@ -131,7 +125,7 @@ namespace T5InputDesktop
             int innerW = Math.Max(S(260), ClientSize.Width - pad * 2);
             int y = S(16);
 
-            _intro.SetBounds(pad, y, innerW, S(148 + ExtraLine));
+            _intro.SetBounds(pad, y, innerW, S(172));
             y = _intro.Bottom + S(10);
 
             _target.SetBounds(pad, y, innerW, S(54));

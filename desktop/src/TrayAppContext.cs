@@ -194,12 +194,13 @@ namespace T5InputDesktop
 
             UpdateTrayVisuals();
 
-#if HOME
-            KeepTrayIconVisible();
             if (openedByPerson && !_dict.Settings.GuideSeen)
             {
                 ShowFirstGuide();
             }
+
+#if HOME
+            KeepTrayIconVisible();
 
             // Keys arrive from the text service, so there is no keyboard hook.
             _server = new TipServer(delegate(TipRequest request)
@@ -438,8 +439,6 @@ namespace T5InputDesktop
             _miEnable.Text = enabled ? "啟用中 (Alt+Shift+T 暫停)" : "已暫停 (Alt+Shift+T 啟用)";
         }
 
-#if HOME
-        // Turning game mode on pauses T5 at once; turning it off brings T5 back.
         // The tutorial opens by itself the first time, once start-up has finished.
         private void ShowFirstGuide()
         {
@@ -456,6 +455,7 @@ namespace T5InputDesktop
             timer.Start();
         }
 
+#if HOME
         // Once, after Windows has first seen the icon, move it out from behind "^".
         // Only once, so that the user can hide it again.
         private void KeepTrayIconVisible()
@@ -488,6 +488,7 @@ namespace T5InputDesktop
             timer.Start();
         }
 
+        // Turning game mode on pauses T5 at once; turning it off brings T5 back.
         private void ApplyGameMode()
         {
             bool on = _dict.Settings.GameMode;

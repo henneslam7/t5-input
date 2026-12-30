@@ -25,6 +25,12 @@ namespace T5InputDesktop
         private bool _layoutReady = false;
         private int _step = 0;
 
+#if HOME
+        private const int ExtraLine = 24; // for the "choose T5 first" line
+#else
+        private const int ExtraLine = 0;
+#endif
+
         public GuideForm(DictManager dict)
         {
             _dict = dict;
@@ -51,7 +57,13 @@ namespace T5InputDesktop
             _intro = new Label();
             _intro.Font = _uiFont;
             bool swap = dict.Settings.SwapKeyRows;
-            _intro.Text = "按書寫筆順輸入，只分五種筆畫：\r\n\r\n"
+            _intro.Text =
+#if HOME
+                "請先按 Win + Space 選「T5 筆畫輸入法」。\r\n"
+#else
+                string.Empty
+#endif
+                + "按書寫筆順輸入，只分五種筆畫：\r\n\r\n"
                 + Key('1', swap) + " = 一 橫　　" + Key('2', swap) + " = 丨 直　　" + Key('3', swap) + " = 丿 撇\r\n"
                 + Key('4', swap) + " = 丶 點/捺　" + Key('5', swap) + " = 乙 折　　" + Key('6', swap) + " = ＊ 不確定\r\n\r\n"
                 + "不必打完：看到要的字，按 Space 或數字鍵。\r\n"
@@ -90,8 +102,8 @@ namespace T5InputDesktop
             _refresh.Tick += delegate(object s, EventArgs e) { ShowStep(); };
             _refresh.Start();
 
-            MinimumSize = new Size(S(420), S(390));
-            ClientSize = new Size(S(480), S(430));
+            MinimumSize = new Size(S(420), S(390 + ExtraLine));
+            ClientSize = new Size(S(480), S(430 + ExtraLine));
             _layoutReady = true;
             LayoutAll();
 
@@ -119,7 +131,7 @@ namespace T5InputDesktop
             int innerW = Math.Max(S(260), ClientSize.Width - pad * 2);
             int y = S(16);
 
-            _intro.SetBounds(pad, y, innerW, S(148));
+            _intro.SetBounds(pad, y, innerW, S(148 + ExtraLine));
             y = _intro.Bottom + S(10);
 
             _target.SetBounds(pad, y, innerW, S(54));

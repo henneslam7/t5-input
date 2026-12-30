@@ -41,7 +41,7 @@ namespace T5InputDesktop
         private IntPtr _currentIconHandle = IntPtr.Zero;
         private bool _isRefreshing = false;
 
-        public TrayAppContext()
+        public TrayAppContext(bool openedByPerson)
         {
             _dict = new DictManager();
             _dict.LoadAllFromDisk();
@@ -196,6 +196,10 @@ namespace T5InputDesktop
 
 #if HOME
             KeepTrayIconVisible();
+            if (openedByPerson && !_dict.Settings.GuideSeen)
+            {
+                ShowFirstGuide();
+            }
 
             // Keys arrive from the text service, so there is no keyboard hook.
             _server = new TipServer(delegate(TipRequest request)
@@ -436,6 +440,22 @@ namespace T5InputDesktop
 
 #if HOME
         // Turning game mode on pauses T5 at once; turning it off brings T5 back.
+        // The tutorial opens by itself the first time, once start-up has finished.
+        private void ShowFirstGuide()
+        {
+            _dict.Settings.GuideSeen = true;
+            _dict.SaveSettings();
+            Timer timer = new Timer();
+            timer.Interval = 600;
+            timer.Tick += delegate(object s, EventArgs e)
+            {
+                timer.Stop();
+                timer.Dispose();
+                OpenGuide();
+            };
+            timer.Start();
+        }
+
         // Once, after Windows has first seen the icon, move it out from behind "^".
         // Only once, so that the user can hide it again.
         private void KeepTrayIconVisible()

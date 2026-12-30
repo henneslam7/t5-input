@@ -49,9 +49,7 @@ jobs:
           if-no-files-found: error
 
       - name: Build the home edition
-        run: |
-          .\package-home.ps1
-          Copy-Item (Get-ChildItem release\T5Input-Home-v*.zip).FullName release\T5Input-Home.zip
+        run: .\package-home.ps1
 
       - name: Self-test the home edition
         run: |
@@ -62,13 +60,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: T5Input-Home
-          path: desktop/release/T5Input-Home.zip
+          path: desktop/release/T5Input-Home-Setup.exe
           if-no-files-found: error
 
       - name: Check the file properties
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
-          foreach ($file in 'T5Input.exe', 'home-build\T5Input.exe', 'home-build\t5tsf64.dll', 'home-build\t5tsf32.dll') {
+          foreach ($file in 'T5Input.exe', 'home-build\T5Input.exe', 'home-build\t5tsf64.dll', 'home-build\t5tsf32.dll', 'release\T5Input-Home-Setup.exe') {
               $info = (Get-Item $file).VersionInfo
               Write-Output "$file : $($info.ProductName) $($info.ProductVersion)"
               if ($info.ProductName -ne 'T5 Input' -or $info.ProductVersion -ne $version) { throw "Wrong properties on $file" }
@@ -76,10 +74,21 @@ jobs:
 
       - name: Install it and type with it
         run: |
-          $setup = Join-Path $PWD 'release\T5Input-Home\setup.ps1'
-          powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Unattended
-          if ($LASTEXITCODE -ne 0) { throw "Install failed" }
+          $setup = Join-Path $PWD 'release\T5Input-Home-Setup.exe'
+          $p = Start-Process $setup -ArgumentList '/quiet' -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "Installer hung" }
+          Get-Content "$env:TEMP\T5Setup.log" -Encoding UTF8
+          if ($p.ExitCode -ne 0) { throw "Install failed" }
           $app = Join-Path $env:ProgramFiles 'T5Input'
+          $tip = '0C04:{6F0B8A4E-2C1D-4B7A-9A53-1E7D4C882B91}{B3D2E917-58A4-4F0C-863E-7A15C9D0642F}'
+          $entry = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\T5InputHome'
+          $menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
+          if (-not (Get-WinUserLanguageList | Where-Object { $_.InputMethodTips -contains $tip })) { throw "T5 is not in the input method list" }
+          if (-not (Get-ChildItem $menu -Filter 'T5*.lnk')) { throw "No Start menu shortcut" }
+          $listed = Get-ItemProperty $entry
+          Write-Output "Listed in Apps: $($listed.DisplayName) $($listed.DisplayVersion)"
+          Write-Output 'PASS: installed, in the input method list, Start menu and Apps'
           Start-Process (Join-Path $app 'T5Input.exe') -ArgumentList '--background'
           Start-Sleep -Seconds 6
           $p = Start-Process .\home-build\obj\t5e2e.exe -NoNewWindow -PassThru -RedirectStandardOutput e2e.log
@@ -95,8 +104,18 @@ jobs:
               Write-Output "Tray pin: IsPromoted=$($pin.IsPromoted)"
               if ($pin.IsPromoted -ne 1) { $failed = 1 }
           }
-          powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Remove -Unattended
+          # Remove it the way Windows Settings would.
+          $p = Start-Process (Join-Path $app 'T5Setup.exe') -ArgumentList '/uninstall','/quiet' -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "Uninstaller hung" }
+          Get-Content "$env:TEMP\T5Setup.log" -Encoding UTF8
           if ($failed -ne 0) { throw "Typing test failed" }
+          if ($p.ExitCode -ne 0) { throw "Uninstall failed" }
+          if (Test-Path $entry) { throw "Still listed in Apps" }
+          if (Get-ChildItem $menu -Filter 'T5*.lnk') { throw "Shortcut left behind" }
+          if (Get-WinUserLanguageList | Where-Object { $_.InputMethodTips -contains $tip }) { throw "Still in the input method list" }
+          if (Test-Path (Join-Path $app 'T5Input.exe')) { throw "Program left behind" }
+          Write-Output 'PASS: removed'
 
   release:
     needs: build
@@ -144,7 +163,7 @@ jobs:
 
           ## 家用版（安裝版，早期版本）
 
-          下載 **T5Input-Home.zip**，解壓縮後雙擊 \`Install.cmd\`（需要管理員權限），再按 Win + Space 選「T5 筆畫輸入法」。
+          下載並開啟 **T5Input-Home-Setup.exe**（需要管理員權限），按安裝程式指示完成，再按 Win + Space 選「T5 筆畫輸入法」。在 Windows「設定」→「應用程式」移除。
           NOTES
-          gh release create "$version" T5Input-Windows.zip T5Input-Home.zip --target "$GITHUB_SHA" \
+          gh release create "$version" T5Input-Windows.zip T5Input-Home-Setup.exe --target "$GITHUB_SHA" \
             --title "T5 筆畫輸入法 $version（Windows）" --notes-file notes.md

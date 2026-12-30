@@ -75,7 +75,9 @@ namespace T5InputDesktop
                 using (new Mutex(false, HomeMutexName))
 #endif
                 {
-                    Application.Run(new TrayAppContext());
+                    // Someone opening T5 themselves, not Windows starting it at sign-in.
+                    bool byPerson = args == null || args.Length == 0;
+                    Application.Run(new TrayAppContext(byPerson));
                 }
             }
             return 0;

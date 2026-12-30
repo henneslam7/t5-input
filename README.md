@@ -146,13 +146,15 @@ Windows 版使用 Numpad 時需開啟 `Num Lock`。
 
 T5 會成為 Windows 的其中一個輸入法，候選字視窗及設定與公司版相同。安裝及移除需要管理員權限；安裝程式會先列出所有改動，確認後才進行。
 
-1. 下載 [Releases](https://github.com/henneslam7/t5-input/releases) 頁面的 `T5Input-Home.zip`，然後解壓縮。
-2. 開啟 `T5Input-Home` 資料夾，雙擊 `Install.cmd`，在管理員提示按「是」。
-3. 按 `Win` + `Space` 選「T5 筆畫輸入法」。如清單沒有，請登出後再登入。
+1. 下載 [Releases](https://github.com/henneslam7/t5-input/releases) 頁面的 `T5Input-Home-Setup.exe`。
+2. 雙擊開啟，在管理員提示按「是」，再按「安裝」。安裝前會列出所有改動。
+3. 按 `Win` + `Space` 選「T5 筆畫輸入法」。如清單沒有，請登出後再登入。第一次啟動會打開使用教學。
 
 設定在右下角系統列的紅色「中」圖示（右鍵 →「設定…」）。Windows 11 上會自動固定在工作列；如仍收在 `^` 內，可直接拖出來。
 
-移除時雙擊 `Uninstall.cmd`。程式及 DLL 沒有數碼簽署，Windows 或部分軟件可能拒絕載入。
+移除：Windows「設定」→「應用程式」→「T5 筆畫輸入法（家用版）」→「解除安裝」。自訂字及學習記錄會保留。
+
+程式及 DLL 沒有數碼簽署，Windows 可能顯示 SmartScreen 警告（按「其他資訊」→「仍要執行」）。開啟了 Smart App Control 的電腦會阻擋安裝。
 
 ### 遊戲模式
 
@@ -255,7 +257,8 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 | 位置 | 內容 |
 | --- | --- |
 | `desktop/` | Windows 版（C#，WinForms） |
-| `desktop/home/` | 家用版的 TSF 輸入法 DLL（C++）及安裝程式 |
+| `desktop/home/` | 家用版的 TSF 輸入法 DLL（C++） |
+| `desktop/setup/` | 家用版的安裝程式（C#） |
 | 最外層資料夾 | Chrome 擴充功能（Manifest V3，不需 build） |
 | `docs/` | 本頁使用的圖片 |
 
@@ -276,7 +279,7 @@ Start-Process .\T5Input.exe -ArgumentList '--self-test','test.log' -Wait
 Start-Process .\T5Input.exe -ArgumentList '--download-dict' -Wait
 .\package.ps1
 
-# 製作家用版 ZIP（需要 Visual Studio C++ 工具）
+# 製作家用版安裝程式（需要 Visual Studio C++ 工具）
 .\package-home.ps1
 ```
 

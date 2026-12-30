@@ -80,6 +80,34 @@ jobs:
           if ($title) { throw "A window opened: $title" }
           Write-Output 'PASS: the sign-in command starts T5 and it stays running'
 
+      - name: Temporary - scan the downloads with Microsoft Defender
+        continue-on-error: true
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          # Hosted runners exclude whole drives; undo that or a scan means nothing.
+          foreach ($x in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $x }
+          Set-MpPreference -DisableRealtimeMonitoring $true -MAPSReporting 2 -SubmitSamplesConsent 2
+          Update-MpSignature -ErrorAction Continue
+          Get-MpComputerStatus | Format-List AMProductVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          $d = Join-Path $env:RUNNER_TEMP 'scan'
+          New-Item -ItemType Directory -Force $d | Out-Null
+          $base = 'https://github.com/henneslam7/t5-input/releases/download'
+          Invoke-WebRequest "$base/v1.1.0/T5Input-Windows.zip" -OutFile "$d\released-110.zip" -UseBasicParsing
+          Invoke-WebRequest "$base/v1.2.0/T5Input-Windows.zip" -OutFile "$d\released-120.zip" -UseBasicParsing
+          Expand-Archive "$d\released-120.zip" "$d\x120"
+          Copy-Item "$d\x120\T5Input-Portable\T5Input.exe" "$d\released-120.exe"
+          Copy-Item .\T5Input.exe "$d\this-build.exe"
+          # The standard harmless test file, to prove the scanner is awake.
+          $eicar = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+          Set-Content "$d\control.com" $eicar -NoNewline -Encoding ASCII
+          foreach ($f in Get-ChildItem $d -File) {
+            Set-Content -Path $f.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" -ErrorAction Continue
+            Write-Output "=== $($f.Name)"
+            & $mp -Scan -ScanType 3 -File $f.FullName -DisableRemediation
+            Write-Output "exit $($f.Name) = $LASTEXITCODE"
+          }
+          exit 0
+
       - name: Build the home edition
         run: .\package-home.ps1
 

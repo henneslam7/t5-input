@@ -59,9 +59,6 @@ namespace T5InputDesktop
 #if HOME
         private CheckBox _gameCheck;
         private Label _gameHintLbl;
-#else
-        private CheckBox _autoCheck;
-        private Label _autoHintLbl;
 #endif
         private CheckBox _learnCheck;
         private Label _learnHintLbl;
@@ -303,10 +300,6 @@ namespace T5InputDesktop
             _gameCheck = AddCheck(page, "遊戲模式", _dict.Settings.GameMode,
                 delegate(bool on) { _dict.Settings.GameMode = on; });
             _gameHintLbl = MakeLabel(page, "平時暫停。按 Alt+Shift+T 才打字；按 Enter 或 Esc 後自動暫停。", "muted");
-#else
-            _autoCheck = AddCheck(page, "登入 Windows 時自動啟動", AutoStart.IsOn(AutoStart.RunKey),
-                delegate(bool on) { AutoStart.Set(AutoStart.RunKey, on, Application.ExecutablePath); });
-            _autoHintLbl = MakeLabel(page, "重新開機後不用自己開啟。刪除資料夾前請先取消。", "muted");
 #endif
 
             _learnCheck = AddCheck(page, "記住我選過的字", _dict.Settings.Learning,
@@ -563,12 +556,6 @@ namespace T5InputDesktop
             _gameHintLbl.MaximumSize = new Size(Math.Max(S(180), pageW - S(20)), 0);
             _gameHintLbl.Location = new Point(pad + S(20), y);
             y += _gameHintLbl.Height + S(16);
-#else
-            _autoCheck.Location = new Point(pad, y);
-            y += _autoCheck.Height + S(4);
-            _autoHintLbl.MaximumSize = new Size(Math.Max(S(180), pageW - S(20)), 0);
-            _autoHintLbl.Location = new Point(pad + S(20), y);
-            y += _autoHintLbl.Height + S(16);
 #endif
 
             int clearW = S(96);
@@ -730,8 +717,6 @@ namespace T5InputDesktop
             _punctCheck.Checked = _dict.Settings.FullWidthPunctuation;
 #if HOME
             _gameCheck.Checked = _dict.Settings.GameMode;
-#else
-            _autoCheck.Checked = AutoStart.IsOn(AutoStart.RunKey);
 #endif
         }
 

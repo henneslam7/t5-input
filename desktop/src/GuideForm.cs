@@ -55,7 +55,7 @@ namespace T5InputDesktop
 #if HOME
                 "請先按 Win + Space 選「T5 筆畫輸入法」。\r\n"
 #else
-                "右下角紅色「中」圖示（或在「^」內）按右鍵可設自動啟動。\r\n"
+                "T5 在右下角系統列的紅色「中」圖示（可能收在「^」內）。\r\n"
 #endif
                 + "按書寫筆順輸入，只分五種筆畫：\r\n\r\n"
                 + Key('1', swap) + " = 一 橫　　" + Key('2', swap) + " = 丨 直　　" + Key('3', swap) + " = 丿 撇\r\n"

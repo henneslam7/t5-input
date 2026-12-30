@@ -62,24 +62,6 @@ jobs:
           if (-not $seen -or -not $title.Contains($tutorial)) { throw "The tutorial did not open (GuideSeen=$seen)" }
           Write-Output 'PASS: the tutorial opens the first time'
 
-      - name: Start it the way Windows does at sign-in
-        run: |
-          # Same command line as the Run entry, from the folder Windows uses, in a
-          # folder whose name has spaces and Chinese letters.
-          $folder = Join-Path $env:RUNNER_TEMP ('T5 ' + (-join [char[]](0x6E2C, 0x8A66)) + ' folder')
-          New-Item -ItemType Directory -Force $folder | Out-Null
-          Copy-Item .\T5Input.exe $folder
-          Copy-Item .\t5-data $folder -Recurse -Force
-          $command = '"' + (Join-Path $folder 'T5Input.exe') + '" --background'
-          $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $command; CurrentDirectory = "$env:windir\System32" }
-          Start-Sleep -Seconds 10
-          $p = Get-Process -Id $made.ProcessId -ErrorAction SilentlyContinue
-          if (-not $p) { throw 'It did not stay running' }
-          $title = $p.MainWindowTitle
-          Stop-Process -Id $p.Id -Force
-          if ($title) { throw "A window opened: $title" }
-          Write-Output 'PASS: the sign-in command starts T5 and it stays running'
-
       - name: Build the home edition
         run: .\package-home.ps1
 
@@ -182,8 +164,9 @@ jobs:
 
           - **粵拼輸入**：按 Alt + Shift + J 切換筆畫／粵拼，不用聲調，例如 ngo = 我。
           - **上下兩排按鍵對調**：給用慣 macBook 筆劃的人，在「設定」→「打字」開啟。
-          - **登入 Windows 時自動啟動**：右鍵系統列圖示開啟（預設關閉）。
           - **使用教學**：第一次開啟會自動顯示，可按「略過教學」。
+
+          1.2.1：移除了 1.2.0 的「登入 Windows 時自動啟動」，因為有防毒軟件將設定了自動啟動的程式列為威脅（原因未確定）。在 1.2.0 開啟過的，請先在舊版取消剔選。
 
           由舊版本更新：先退出舊版，再把舊 \`t5-data\` 資料夾內的 \`settings.json\`、\`user_dict.json\`、\`learned.tsv\`（如有）複製到新的 \`t5-data\`。
 

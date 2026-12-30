@@ -61,7 +61,8 @@ namespace T5InputDesktop
                 + Key('1', swap) + " = 一 橫　　" + Key('2', swap) + " = 丨 直　　" + Key('3', swap) + " = 丿 撇\r\n"
                 + Key('4', swap) + " = 丶 點/捺　" + Key('5', swap) + " = 乙 折　　" + Key('6', swap) + " = ＊ 不確定\r\n\r\n"
                 + "不必打完：看到要的字，按 Space 或數字鍵。\r\n"
-                + "按一下 Shift 切換中英；Alt+Shift+T 暫停；Alt+Shift+J 切換筆畫／粵拼。";
+                + "按一下 Shift 切換中英；Alt+Shift+T 暫停。\r\n"
+                + "Alt+Shift+J 切換筆畫／粵拼。";
             Controls.Add(_intro);
 
             _target = new Label();
@@ -96,8 +97,8 @@ namespace T5InputDesktop
             _refresh.Tick += delegate(object s, EventArgs e) { ShowStep(); };
             _refresh.Start();
 
-            MinimumSize = new Size(S(420), S(414));
-            ClientSize = new Size(S(480), S(454));
+            MinimumSize = new Size(S(420), S(438));
+            ClientSize = new Size(S(480), S(478));
             _layoutReady = true;
             LayoutAll();
 
@@ -125,7 +126,7 @@ namespace T5InputDesktop
             int innerW = Math.Max(S(260), ClientSize.Width - pad * 2);
             int y = S(16);
 
-            _intro.SetBounds(pad, y, innerW, S(172));
+            _intro.SetBounds(pad, y, innerW, S(196));
             y = _intro.Bottom + S(10);
 
             _target.SetBounds(pad, y, innerW, S(54));

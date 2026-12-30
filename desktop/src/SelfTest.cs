@@ -474,6 +474,24 @@ namespace T5InputDesktop
             Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(pinRoot, false);
 #endif
 
+#if !HOME
+            // Start at sign-in, tried on a throwaway registry key
+            string runRoot = @"Software\T5InputSelfTest" + Guid.NewGuid().ToString("N");
+            Assert(!AutoStart.IsOn(runRoot), "Auto start is off unless chosen", ref passed, ref failed, log);
+            AutoStart.Refresh(runRoot, "C:\\old\\T5Input.exe");
+            Assert(!AutoStart.IsOn(runRoot), "Starting T5 never turns auto start on", ref passed, ref failed, log);
+            AutoStart.Set(runRoot, true, "C:\\old\\T5Input.exe");
+            AutoStart.Refresh(runRoot, "C:\\new folder\\T5Input.exe");
+            using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(runRoot))
+            {
+                Assert("\"C:\\new folder\\T5Input.exe\" --background".Equals(key.GetValue("T5InputPortable")),
+                    "Auto start follows a moved folder", ref passed, ref failed, log);
+            }
+            AutoStart.Set(runRoot, false, null);
+            Assert(!AutoStart.IsOn(runRoot), "Auto start can be turned off", ref passed, ref failed, log);
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(runRoot, false);
+#endif
+
             // macOS layout swaps the two letter rows; the numpad stays
             dm.Settings.SwapKeyRows = true;
             InputEngine mac = new InputEngine(dm);

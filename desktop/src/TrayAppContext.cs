@@ -29,6 +29,9 @@ namespace T5InputDesktop
         private readonly ToolStripMenuItem _miMode;
         private readonly ToolStripMenuItem _miEnable;
         private readonly ToolStripMenuItem _miJyutping;
+#if !HOME
+        private readonly ToolStripMenuItem _miAutoStart;
+#endif
         private readonly ToolStripMenuItem _miKeyGuide;
         private readonly ToolStripMenuItem _miFullWidthPunct;
 #if HOME
@@ -101,6 +104,19 @@ namespace T5InputDesktop
                 SyncSettingsChecks();
             };
             menu.Items.Add(_miGameMode);
+#else
+            AutoStart.Refresh(AutoStart.RunKey, Application.ExecutablePath);
+            _miAutoStart = new ToolStripMenuItem("登入 Windows 時自動啟動");
+            _miAutoStart.Click += delegate(object s, EventArgs e)
+            {
+                bool on = !AutoStart.IsOn(AutoStart.RunKey);
+                bool done = AutoStart.Set(AutoStart.RunKey, on, Application.ExecutablePath);
+                _toastForm.ShowToast(!done ? "Windows 不允許更改自動啟動" : (on ? "自動啟動：開" : "自動啟動：關"),
+                    ToastKind.Neutral, 1400);
+                UpdateTrayVisuals();
+                SyncSettingsChecks();
+            };
+            menu.Items.Add(_miAutoStart);
 #endif
 
             menu.Items.Add(new ToolStripSeparator());
@@ -411,6 +427,9 @@ namespace T5InputDesktop
 
         private void UpdateTrayVisuals()
         {
+#if !HOME
+            _miAutoStart.Checked = AutoStart.IsOn(AutoStart.RunKey);
+#endif
             bool enabled = _engine.IsEnabled;
             bool chinese = _engine.IsChineseMode;
 

@@ -136,6 +136,22 @@ namespace T5Setup
             report(100, "完成");
         }
 
+        // Read, and removed, by T5 the next time the user opens it.
+        public static void ChooseTutorial(bool show)
+        {
+            try
+            {
+                string folder = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "T5Input");
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "guide-choice"), show ? "1" : "0");
+            }
+            catch (Exception)
+            {
+                // Without it, the tutorial shows once as usual.
+            }
+        }
+
         private static void StopApp()
         {
             foreach (Process p in Process.GetProcessesByName("T5Input"))

@@ -83,7 +83,7 @@ namespace T5InputDesktop
             Controls.Add(_box);
 
             _closeBtn = new Button();
-            _closeBtn.Text = "略過";
+            _closeBtn.Text = "略過教學";
             _closeBtn.Font = _uiFont;
             _closeBtn.FlatStyle = FlatStyle.Flat;
             _closeBtn.BackColor = t.Chip;
@@ -91,6 +91,7 @@ namespace T5InputDesktop
             _closeBtn.FlatAppearance.BorderColor = t.ChipBorder;
             _closeBtn.Click += delegate(object s, EventArgs e) { Close(); };
             Controls.Add(_closeBtn);
+            CancelButton = _closeBtn; // Esc skips too, when nothing is being typed
 
             _refresh = new Timer();
             _refresh.Interval = 1000;

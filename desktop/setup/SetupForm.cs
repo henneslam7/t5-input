@@ -169,14 +169,22 @@ namespace T5Setup
             }
 
             CheckBox start = new CheckBox();
-            start.Text = "立即啟動 T5（第一次會打開使用教學）";
+            start.Text = "立即啟動 T5";
             start.Checked = true;
             start.AutoSize = true;
-            start.Location = new Point(S(Pad), S(PageHeight - HeaderHeight - 58));
+            start.Location = new Point(S(Pad), S(PageHeight - HeaderHeight - 70));
             _body.Controls.Add(start);
+
+            CheckBox tutorial = new CheckBox();
+            tutorial.Text = "顯示使用教學";
+            tutorial.Checked = true;
+            tutorial.AutoSize = true;
+            tutorial.Location = new Point(S(Pad), S(PageHeight - HeaderHeight - 42));
+            _body.Controls.Add(tutorial);
 
             Button done = AddButton("完成", 0, true, delegate
             {
+                Installer.ChooseTutorial(tutorial.Checked);
                 if (start.Checked)
                 {
                     // Through Explorer, so that T5 does not run as administrator.

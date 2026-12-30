@@ -3,10 +3,35 @@
 // future Windows may ignore them; then the icon just stays where Windows put it.
 #if HOME
 using System;
+using System.IO;
 using Microsoft.Win32;
 
 namespace T5InputDesktop
 {
+    // The installer's last page asks whether to show the tutorial, and leaves the
+    // answer in this file.
+    public static class SetupChoice
+    {
+        public const string FileName = "guide-choice";
+
+        public static void Apply(AppSettings settings, string folder)
+        {
+            try
+            {
+                string path = Path.Combine(folder, FileName);
+                if (File.Exists(path))
+                {
+                    settings.GuideSeen = File.ReadAllText(path).Trim() == "0";
+                    File.Delete(path);
+                }
+            }
+            catch (Exception)
+            {
+                // Without the answer, the tutorial shows once as usual.
+            }
+        }
+    }
+
     public static class TrayPin
     {
         public const string NotifyIconSettings = @"Control Panel\NotifyIconSettings";

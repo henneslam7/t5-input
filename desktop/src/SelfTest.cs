@@ -446,6 +446,17 @@ namespace T5InputDesktop
             dm.Learned.Clear();
 
 #if HOME
+            // The installer's "show the tutorial" answer
+            string choiceDir = Path.Combine(dir, "choice");
+            Directory.CreateDirectory(choiceDir);
+            AppSettings chosen = new AppSettings();
+            File.WriteAllText(Path.Combine(choiceDir, SetupChoice.FileName), "0");
+            SetupChoice.Apply(chosen, choiceDir);
+            Assert(chosen.GuideSeen && !File.Exists(Path.Combine(choiceDir, SetupChoice.FileName)), "Setup can skip the tutorial", ref passed, ref failed, log);
+            File.WriteAllText(Path.Combine(choiceDir, SetupChoice.FileName), "1");
+            SetupChoice.Apply(chosen, choiceDir);
+            Assert(!chosen.GuideSeen, "Setup can ask for the tutorial again", ref passed, ref failed, log);
+
             // Pinning the tray icon, tried on a throwaway registry key
             string pinRoot = @"Software\T5InputSelfTest" + Guid.NewGuid().ToString("N");
             using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(pinRoot))

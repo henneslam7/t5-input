@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Diagnostics;
 using System.Drawing;
 using System.Threading.Tasks;
@@ -210,6 +211,13 @@ namespace T5InputDesktop
 
             UpdateTrayVisuals();
 
+#if HOME
+            if (openedByPerson)
+            {
+                SetupChoice.Apply(_dict.Settings, Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "T5Input"));
+            }
+#endif
             if (openedByPerson && !_dict.Settings.GuideSeen)
             {
                 ShowFirstGuide();

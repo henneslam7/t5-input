@@ -151,6 +151,7 @@ jobs:
       - name: Publish the Release
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_HOME: 'false' # the home edition is built and tested, not yet released
         run: |
           version="v$(tr -d '[:space:]' < desktop/VERSION)"
           if gh release view "$version" > /dev/null 2>&1; then
@@ -159,6 +160,15 @@ jobs:
           fi
           hash=$(sha256sum T5Input-Windows.zip | cut -d' ' -f1)
           cat > notes.md <<NOTES
+          ## 今次更新
+
+          - **粵拼輸入**：按 Alt + Shift + J 切換筆畫／粵拼，不用聲調，例如 ngo = 我。
+          - **上下兩排按鍵對調**：給用慣 macBook 筆劃的人，在「設定」→「打字」開啟。
+          - **登入 Windows 時自動啟動**：右鍵系統列圖示開啟（預設關閉）。
+          - **使用教學**：第一次開啟會自動顯示，可按「略過教學」。
+
+          由舊版本更新：先退出舊版，再把舊 \`t5-data\` 資料夾內的 \`settings.json\`、\`user_dict.json\`、\`learned.tsv\`（如有）複製到新的 \`t5-data\`。
+
           ## 使用方法
 
           1. 下載下方的 **T5Input-Windows.zip**。
@@ -174,10 +184,16 @@ jobs:
           此檔案由 GitHub Actions 根據本專案的公開原始碼自動編譯（commit ${GITHUB_SHA}）。
 
           SHA-256：\`${hash}\`
+          NOTES
+          files="T5Input-Windows.zip"
+          if [ "$PUBLISH_HOME" = "true" ]; then
+            files="$files T5Input-Home-Setup.exe"
+            cat >> notes.md <<NOTES
 
           ## 家用版（安裝版，早期版本）
 
           下載並開啟 **T5Input-Home-Setup.exe**（需要管理員權限），按安裝程式指示完成，再按 Win + Space 選「T5 筆畫輸入法」。在 Windows「設定」→「應用程式」移除。
           NOTES
-          gh release create "$version" T5Input-Windows.zip T5Input-Home-Setup.exe --target "$GITHUB_SHA" \
+          fi
+          gh release create "$version" $files --target "$GITHUB_SHA" \
             --title "T5 筆畫輸入法 $version（Windows）" --notes-file notes.md

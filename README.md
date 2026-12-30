@@ -146,11 +146,13 @@ Windows 版使用 Numpad 時需開啟 `Num Lock`。
 
 ## 家用版（安裝版）
 
+> **尚未發佈**，目前可下載的只有公司版。以下是家用版的說明。
+>
 > 早期版本。如某個程式打字不正常，請切換回其他輸入法。
 
 T5 會成為 Windows 的其中一個輸入法，候選字視窗及設定與公司版相同。安裝及移除需要管理員權限；安裝程式會先列出所有改動，確認後才進行。
 
-1. 下載 [Releases](https://github.com/henneslam7/t5-input/releases) 頁面的 `T5Input-Home-Setup.exe`。
+1. 推出後，下載 [Releases](https://github.com/henneslam7/t5-input/releases) 頁面的 `T5Input-Home-Setup.exe`。
 2. 雙擊開啟，在管理員提示按「是」，再按「安裝」。安裝前會列出所有改動。
 3. 按 `Win` + `Space` 選「T5 筆畫輸入法」。如清單沒有，請登出後再登入。第一次啟動會打開使用教學。
 
